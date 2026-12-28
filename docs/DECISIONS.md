@@ -1,0 +1,91 @@
+# Architectural Decision Records (ADR)
+
+This log documents major architectural choices for JavaOS, their context, reasoning, and trade-offs.
+
+---
+
+## ADR-001: Java-First Operating System Without Linux or Embedded Host JVM
+
+- **Status:** Accepted
+- **Context:** Building an independent operating system requires selecting a primary language and determining whether to sit on top of an existing kernel/runtime.
+- **Decision:** Build JavaOS independently with **no Linux kernel** and **no pre-existing JVM** inside the target operating system. Write all custom compiler, kernel, runtime, driver, service, and GUI code in **Java 21**. Do not write custom C, C++, or Python.
+- **Consequences:**
+  - *Positive:* Strong type safety, single primary language across the entire stack, clear architectural identity, genuine OS independence.
+  - *Trade-off:* Higher initial engineering effort; requires building a custom ahead-of-time compiler (J-AOT) and eventually a custom runtime (JVM-X).
+
+---
+
+## ADR-002: Ahead-of-Time Compiler (J-AOT) Before In-OS Runtime (JVM-X)
+
+- **Status:** Accepted
+- **Context:** Bare-metal x86_64 CPUs execute native machine code, not Java bytecode. A full JVM requires memory management, scheduling, and basic OS services that do not exist yet at power-on.
+- **Decision:** Separate **J-AOT** (host-side compiler translating a freestanding Java subset into native x86_64 ELF64) from **JVM-X** (future managed runtime executing on top of J-Core).
+- **Consequences:**
+  - *Positive:* Breaks the chicken-and-egg bootstrap problem cleanly. Early kernel code can boot natively without waiting for a garbage collector or full bytecode interpreter.
+  - *Trade-off:* Kernel code must adhere to a restricted freestanding subset of Java until higher-level runtime layers exist.
+
+---
+
+## ADR-003: Target x86_64 Architecture with ELF64 Executables
+
+- **Status:** Accepted
+- **Context:** Need a well-supported 64-bit target architecture and standard binary container format.
+- **Decision:** Target **x86_64 (AMD64)** using **ELF64 (little-endian)** as the kernel and native executable format.
+- **Consequences:**
+  - *Positive:* Extensive documentation (Intel/AMD manuals, System V ABI), ubiquitous virtualization via QEMU, strong compatibility with modern bootloaders.
+  - *Trade-off:* Must handle x86_64 legacy quirks (GDT, TSS, IDT, APIC, 4-level paging, variable-length instruction encoding).
+
+---
+
+## ADR-004: Pre-Existing UEFI (OVMF) and Limine Boot Infrastructure
+
+- **Status:** Accepted
+- **Context:** Writing a UEFI/BIOS bootloader from scratch requires native firmware toolchains and distracts from core JavaOS goals (J-AOT and J-Core).
+- **Decision:** Use **UEFI / OVMF** firmware and the **Limine** bootloader as a documented, pre-existing external bootstrap boundary.
+- **Consequences:**
+  - *Positive:* Clean transition directly to 64-bit long mode, built-in ELF64 loading, memory map, HHDM, and linear framebuffer handoff without custom C/assembly bootloader code.
+  - *Trade-off:* Introduces an external binary dependency that must be pinned, verified, and excluded from custom-code purity claims.
+
+---
+
+## ADR-005: Apache Maven 3.9+ Multi-Module Build on Java 21
+
+- **Status:** Accepted
+- **Context:** Need a standard, reliable, cross-platform build system that enforces Java 21 compilation, UTF-8 encoding, dependency consistency, and unit testing on Windows 11 and Linux CI.
+- **Decision:** Use **Apache Maven 3.9+** with explicit `<modules>`, `dependencyManagement` (JUnit 5 BOM), `maven-compiler-plugin` (`release=21`), `maven-surefire-plugin`, and `maven-enforcer-plugin`. Register only real modules (`compiler/javaos-aot` initially).
+- **Consequences:**
+  - *Positive:* Predictable CI builds, zero Python/Make dependencies, honest module graph.
+  - *Trade-off:* More verbose XML than Gradle; accepted for stability and minimal hidden magic.
+
+---
+
+## ADR-006: Windows PowerShell Scripts for Thin Local Workflow Wrappers
+
+- **Status:** Accepted
+- **Context:** Development takes place primarily on Windows 11, and Python is excluded from build scripts.
+- **Decision:** Provide thin PowerShell scripts (`check-environment.ps1`, `build.ps1`, `clean.ps1`) for local developer convenience. Keep substantial build/packaging logic inside Java/Maven tools (`tools/image-builder`).
+- **Consequences:**
+  - *Positive:* Native Windows 11 execution with zero extra scripting runtimes.
+  - *Trade-off:* Scripts are Windows-oriented; CI and cross-platform users invoke standard `mvn` commands directly.
+
+---
+
+## ADR-007: Documentation-Only Module Directories Until Implemented
+
+- **Status:** Accepted
+- **Context:** An operating system spans many subsystems (kernel, memory, scheduler, drivers, filesystem, networking, GUI), most of which are not ready to implement during Phase 1.
+- **Decision:** Create the planned directory structure with descriptive `README.md` files, but register **only** active Maven modules in the root `pom.xml`. Do not create empty Java classes or fake tests.
+- **Consequences:**
+  - *Positive:* Accurate, honest repository state and clean builds with zero misleading boilerplate.
+  - *Trade-off:* Modules must be formally added to `pom.xml` as each roadmap phase begins.
+
+---
+
+## ADR-008: MIT License
+
+- **Status:** Accepted
+- **Context:** An open-source operating system repository requires an explicit license before public collaboration.
+- **Decision:** License the repository under the **MIT License** (see [LICENSE](../LICENSE)).
+- **Consequences:**
+  - *Positive:* Simple, permissive, widely understood by contributors and tooling.
+  - *Trade-off:* Minimal copyleft guarantees; acceptable for this project's goals.
