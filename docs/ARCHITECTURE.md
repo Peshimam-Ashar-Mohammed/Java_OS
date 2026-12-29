@@ -1,6 +1,6 @@
 # JavaOS Architecture
 
-**Status:** `In Progress` (Design Specification — **J-ELF**, bootstrap **J-AOT**, **J-Core** entry, and **J-Tools** ESP image builder implemented; live QEMU boot verification pending QEMU installation)
+**Status:** `In Progress` (Design Specification — **J-ELF**, bootstrap **J-AOT**, **J-Core** entry, and **J-Tools** ESP image builder implemented and **boot-verified in QEMU 10.2.1 + EDK2 OVMF + Limine v12.12.0**)
 
 This document defines the target layered architecture of **JavaOS** (codename **J-Core**), an independent x86_64 operating system written primarily in Java.
 

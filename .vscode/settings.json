@@ -1,6 +1,6 @@
 {
     "java.import.maven.enabled": true,
-    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.configuration.updateBuildConfiguration": "interactive",
     "java.compile.nullAnalysis.mode": "automatic",
     "java.test.defaultConfig": "javaos-junit5",
     "java.test.config": [

@@ -1,6 +1,6 @@
 # JavaOS Development Roadmap
 
-**Status:** `In Progress` (Phase 2)
+**Status:** `In Progress` (Phase 5 — Kernel Foundations next)
 
 This roadmap defines the milestone sequence for JavaOS. Phases are ordered by strict technical dependency. No speculative completion dates are assigned.
 
@@ -20,7 +20,7 @@ Status values used across this document:
 | 1 | Repository and Environment Setup | `Tested` | Root, `docs/`, `scripts/`, `.github/`, `.vscode/`, `compiler/javaos-aot` |
 | 2 | ELF64 Generation | `In Progress` | `elf/javaos-elf` (21 tests passing) |
 | 3 | J-AOT Compiler Prototype | `In Progress` | `compiler/javaos-aot` (6 tests passing) |
-| 4 | First Native Kernel Boot | `In Progress` | `boot/`, `kernel/j-core`, `tools/image-builder` (2 tests passing) |
+| 4 | First Native Kernel Boot | `Tested` | `boot/`, `kernel/j-core`, `tools/image-builder`, `scripts/boot-smoke-test.ps1` |
 | 5 | Kernel Foundations | `Planned` | `kernel/` |
 | 6 | Memory Management | `Planned` | `memory/`, `kernel/` |
 | 7 | JVM-X Runtime | `Planned` | `runtime/`, `memory/` |
@@ -94,7 +94,7 @@ Status values used across this document:
 
 ## Phase 4: First Native Kernel Boot
 
-**Status:** `In Progress`
+**Status:** `Tested`
 
 - **Objectives:** Boot a minimal J-Core ELF64 binary compiled by J-AOT under QEMU with OVMF (UEFI) and Limine.
 - **Tasks:**

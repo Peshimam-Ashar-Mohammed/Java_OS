@@ -78,7 +78,7 @@ foreach ($check in $checks) {
     Write-Host ("{0,-24} Path: {1}" -f "", $cmdInfo.Source) -ForegroundColor DarkGray
 }
 
-# QEMU x86_64 check (PATH or standard Windows install locations)
+# QEMU x86_64 check (native Windows first, then WSL Ubuntu-D fallback)
 $qemuCmd = Get-Command "qemu-system-x86_64" -ErrorAction SilentlyContinue
 $qemuExe = if ($qemuCmd) {
     $qemuCmd.Source
@@ -90,10 +90,24 @@ $qemuExe = if ($qemuCmd) {
     $null
 }
 
+$usingWslQemu = $false
 if ($qemuExe) {
     $qemuVer = Get-ToolVersionLine -CommandName $qemuExe -Arguments @("--version")
     Write-Host ("{0,-24} [OK] {1}" -f "QEMU (x86_64)", $qemuVer) -ForegroundColor Green
     Write-Host ("{0,-24} Path: {1}" -f "", $qemuExe) -ForegroundColor DarkGray
+} elseif (Get-Command "wsl" -ErrorAction SilentlyContinue) {
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $wslQemuVer = (& wsl -d Ubuntu-D -- bash -c "qemu-system-x86_64 --version 2>/dev/null | head -n 1" 2>$null | Select-Object -First 1)
+    $ErrorActionPreference = $prevPref
+    if ($wslQemuVer -match "QEMU") {
+        $usingWslQemu = $true
+        Write-Host ("{0,-24} [OK] {1} (via WSL Ubuntu-D)" -f "QEMU (x86_64)", $wslQemuVer.Trim()) -ForegroundColor Green
+        Write-Host ("{0,-24} Path: wsl -d Ubuntu-D -- qemu-system-x86_64" -f "") -ForegroundColor DarkGray
+    } else {
+        Write-Host ("{0,-24} [MISSING - BOOT] (Required for QEMU launch)" -f "QEMU (x86_64)") -ForegroundColor Yellow
+        $missingBoot.Add("QEMU (x86_64) - winget install --id SoftwareFreedomConservancy.QEMU --exact")
+    }
 } else {
     Write-Host ("{0,-24} [MISSING - BOOT] (Required for QEMU launch)" -f "QEMU (x86_64)") -ForegroundColor Yellow
     $missingBoot.Add("QEMU (x86_64) - winget install --id SoftwareFreedomConservancy.QEMU --exact")
@@ -113,6 +127,18 @@ $ovmfFound = $ovmfCandidates | Where-Object { Test-Path -LiteralPath $_ } | Sele
 if ($ovmfFound) {
     Write-Host ("{0,-24} [OK] Found UEFI firmware" -f "OVMF (UEFI)") -ForegroundColor Green
     Write-Host ("{0,-24} Path: {1}" -f "", $ovmfFound) -ForegroundColor DarkGray
+} elseif ($usingWslQemu) {
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $wslOvmf = (& wsl -d Ubuntu-D -- bash -c "test -f /usr/share/OVMF/OVMF_CODE_4M.fd && echo /usr/share/OVMF/OVMF_CODE_4M.fd" 2>$null | Select-Object -First 1)
+    $ErrorActionPreference = $prevPref
+    if ($wslOvmf -match "OVMF_CODE") {
+        Write-Host ("{0,-24} [OK] Found EDK2 UEFI firmware (via WSL Ubuntu-D)" -f "OVMF (UEFI)") -ForegroundColor Green
+        Write-Host ("{0,-24} Path: $($wslOvmf.Trim())" -f "") -ForegroundColor DarkGray
+    } else {
+        Write-Host ("{0,-24} [MISSING - BOOT] (Install ovmf in WSL Ubuntu-D)" -f "OVMF (UEFI)") -ForegroundColor Yellow
+        $missingBoot.Add("OVMF (UEFI) - sudo apt install ovmf")
+    }
 } else {
     Write-Host ("{0,-24} [MISSING - BOOT] (Bundled with QEMU or place in boot\ovmf\)" -f "OVMF (UEFI)") -ForegroundColor Yellow
     $missingBoot.Add("OVMF (UEFI) - edk2-x86_64-code.fd")

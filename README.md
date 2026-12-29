@@ -23,9 +23,9 @@
 
 **JavaOS** (codename **J-Core**) is a long-term systems-engineering project exploring the design and construction of an independently bootable `x86_64` operating system implemented primarily in **Java 21**.
 
-This repository is currently in **Phase 2–4 bootstrap development**. The pure-Java pipeline (`javac` → **J-AOT** → **J-ELF** → **J-Core ELF64** → **J-Tools Limine ESP**) builds cleanly with **29 passing JUnit 5 tests** and produces a validated 12,728-byte x86_64 ELF64 kernel image staged with official Limine `v12.12.0`.
+This repository has reached **Phase 4: First Native Kernel Boot — `Tested`**. The pure-Java pipeline (`javac` → **J-AOT** → **J-ELF** → **J-Core ELF64** → **J-Tools Limine ESP**) builds cleanly with **29 passing JUnit 5 tests**, emits a validated 12,728-byte higher-half x86_64 ELF64 kernel, and **successfully boots in QEMU 10.2.1 + EDK2 OVMF + Limine v12.12.0** printing its banner over COM1 serial (`38400 8N1`).
 
-> **Important:** JavaOS has **not** yet been boot-verified in QEMU because `qemu-system-x86_64` is still pending installation on this Windows host. No memory manager, scheduler, JVM-X runtime, hardware driver, filesystem, or network stack has been implemented yet. All capabilities below are labeled truthfully as `Planned`, `In Progress`, `Implemented`, or `Tested`.
+> **Important:** JavaOS is still an early-stage bootstrap kernel. It does **not** yet have a memory manager, scheduler, JVM-X runtime, hardware drivers beyond early COM1 serial output, filesystem, or network stack. All capabilities below are labeled truthfully as `Planned`, `In Progress`, `Implemented`, or `Tested`.
 
 ---
 
@@ -96,13 +96,16 @@ mvn validate
 mvn help:effective-pom
 ```
 
-### Build kernel image & launch QEMU (once QEMU is installed)
+### Build kernel image, launch QEMU & run boot smoke test
 
 ```powershell
 # Compile JCoreEntry via J-AOT + J-ELF and stage Limine v12.12.0 ESP in build\esp\
 .\scripts\build-kernel.ps1
 
-# Launch JavaOS in QEMU + OVMF (logs COM1 serial to build\serial.log)
+# Automated headless UEFI boot smoke test (verifies COM1 banner + halt message)
+.\scripts\boot-smoke-test.ps1
+
+# Launch JavaOS in QEMU + OVMF (uses native QEMU if installed, or WSL Ubuntu-D)
 .\scripts\run-qemu.ps1
 
 # Launch QEMU paused with GDB stub on localhost:1234
@@ -110,6 +113,21 @@ mvn help:effective-pom
 
 # View latest COM1 serial boot log
 .\scripts\view-boot-log.ps1
+```
+
+#### Verified COM1 Serial Boot Output (QEMU 10.2.1 + EDK2 OVMF + Limine v12.12.0)
+
+```text
+BdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+============================================
+  JavaOS (J-Core) v0.1 - Native x86_64 Boot 
+============================================
+[BOOT] Compiled with J-AOT from Java 21 bytecode
+[BOOT] Packaged with J-ELF (pure-Java ELF64)
+[BOOT] Limine UEFI handoff verified
+[BOOT] COM1 serial console initialized (38400 8N1)
+[HALT] Bootstrap milestone complete. Halting CPU.
 ```
 
 ---
@@ -185,9 +203,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/BOOT_PROCESS.md](docs/BO
 | Developer Scripts | Windows PowerShell (`check-environment.ps1`, `build.ps1`, `clean.ps1`) | `Implemented` |
 | Target Architecture | `x86_64` (AMD64) | `Planned` |
 | Executable Format | Little-Endian `ELF64` (`elf/javaos-elf`) | `In Progress` (Core tested) |
-| Bootloader | Limine (external infrastructure) | `Planned` (Phase 4) |
-| Firmware | UEFI / OVMF (external infrastructure) | `Planned` (Phase 4) |
-| Virtualization | QEMU (`qemu-system-x86_64`) | `Planned` (Phase 4) |
+| Bootloader | Limine (`v12.12.0`, external infrastructure) | `Tested` |
+| Firmware | UEFI / EDK2 OVMF (external infrastructure) | `Tested` |
+| Virtualization | QEMU (`qemu-system-x86_64`) | `Tested` (QEMU 10.2.1 via WSL `Ubuntu-D`, native fallback supported) |
 
 Full details: [docs/TECHNOLOGY_STACK.md](docs/TECHNOLOGY_STACK.md).
 
@@ -268,7 +286,7 @@ Only `elf/javaos-elf`, `compiler/javaos-aot`, `kernel/j-core`, and `tools/image-
 | J-AOT bootstrap compiler (`compiler/javaos-aot`) | `Tested` | 6 JUnit 5 tests passing; compiles real `javac` output to Limine ELF64 |
 | J-Core bootstrap entry & intrinsics (`kernel/j-core`) | `Implemented` | Compiles via J-AOT to validated 12,728-byte `build/kernel.elf` |
 | J-Tools ESP image builder (`tools/image-builder`) | `Tested` | 2 JUnit 5 tests passing; stages Limine v12.12.0 + `kernel.elf` |
-| Live QEMU + OVMF boot verification | `In Progress` | Scripts ready; pending QEMU installation on host |
+| Live QEMU + OVMF boot verification | `Tested` | Verified in QEMU 10.2.1 + EDK2 OVMF + Limine v12.12.0 via `scripts/boot-smoke-test.ps1` |
 | J-Core GDT/TSS/IDT & diagnostics | `Planned` | Phase 5 |
 | Physical / virtual / heap memory | `Planned` | Phase 6 |
 | JVM-X runtime & garbage collector | `Planned` | Phase 7 |
@@ -287,7 +305,7 @@ Full objectives, tasks, dependencies, and acceptance criteria are tracked in [do
 1. **Phase 1:** Repository and environment setup — `Tested`
 2. **Phase 2:** ELF64 generation — `In Progress` (`elf/javaos-elf` core tested)
 3. **Phase 3:** J-AOT compiler prototype — `Planned`
-4. **Phase 4:** First native kernel boot — `Planned`
+4. **Phase 4:** First native kernel boot — `Tested`
 5. **Phase 5:** Kernel foundations — `Planned`
 6. **Phase 6:** Memory management — `Planned`
 7. **Phase 7:** JVM-X runtime — `Planned`

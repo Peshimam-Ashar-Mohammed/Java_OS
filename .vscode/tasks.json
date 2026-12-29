@@ -156,6 +156,25 @@
             "problemMatcher": []
         },
         {
+            "label": "JavaOS: Boot Smoke Test (UEFI + COM1)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\scripts\\boot-smoke-test.ps1"
+            ],
+            "group": "test",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared",
+                "clear": true
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "JavaOS: View Boot Logs (COM1 Serial)",
             "type": "shell",
             "command": "powershell",

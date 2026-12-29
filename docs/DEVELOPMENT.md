@@ -2,7 +2,7 @@
 
 This guide covers setting up a Windows 11 development environment, building and testing JavaOS with Maven, and running repository helper scripts.
 
-> **Current state:** All 4 active Maven modules (`elf/javaos-elf`, `compiler/javaos-aot`, `kernel/j-core`, `tools/image-builder`) build cleanly with **29 passing JUnit 5 tests**. `scripts/build-kernel.ps1` compiles `JCoreEntry._start()` into a validated 12,728-byte x86_64 ELF64 binary (`build/kernel.elf`) and stages a Limine v12.12.0 UEFI ESP directory (`build/esp/`). QEMU live boot verification is pending QEMU installation on the host.
+> **Current state:** All 4 active Maven modules (`elf/javaos-elf`, `compiler/javaos-aot`, `kernel/j-core`, `tools/image-builder`) build cleanly with **29 passing JUnit 5 tests**. **Phase 4 boot verification succeeded:** `scripts/boot-smoke-test.ps1` boots the J-AOT-compiled x86_64 ELF64 kernel inside QEMU 10.2.1 + EDK2 OVMF + Limine v12.12.0 and verifies all 6 expected COM1 serial output markers.
 
 ---
 

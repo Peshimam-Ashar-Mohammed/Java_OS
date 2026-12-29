@@ -5,6 +5,9 @@ All notable changes to JavaOS (**J-Core**) are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **First Native Kernel Boot Verified (Phase 4):** Booted `build/esp/` (`JCoreEntry._start()` → **J-AOT** → **J-ELF** → **Limine v12.12.0**) inside **QEMU 10.2.1 + EDK2 OVMF** and captured full COM1 serial banner + halt output (726 bytes).
+- **Automated Boot Smoke Test:** Added `scripts/boot-smoke-test.ps1` and VS Code task `JavaOS: Boot Smoke Test (UEFI + COM1)`.
+- **Dual QEMU Support:** Updated `scripts/run-qemu.ps1` and `scripts/check-environment.ps1` to prefer native Windows QEMU when installed and automatically fall back to QEMU 10.2.1 + EDK2 `OVMF_CODE_4M.fd` in WSL `Ubuntu-D`.
 - **J-ELF (`elf/javaos-elf`):** Added `Elf64ImageBuilder` supporting page-congruent multi-segment higher-half `ET_EXEC` ELF64 generation (21 passing JUnit 5 tests).
 - **J-AOT (`compiler/javaos-aot`):** Implemented pure-Java JVM `.class` file parser (`ClassFileParser`), Intel SDM x86_64 machine code emitter (`X86Emitter`), Limine v12 protocol request block generator (`LimineProtocol`), initial freestanding bytecode compiler (`JAotCompiler`), CLI (`JAotMain`), and 6 passing JUnit 5 tests compiling real `javac --release 21` fixtures.
 - **J-Core (`kernel/j-core`):** Added freestanding kernel bootstrap entry (`JCoreEntry._start()`) and intrinsic contracts (`Cpu`, `PortIo`, `Serial`).
