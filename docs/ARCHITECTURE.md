@@ -1,6 +1,6 @@
 # JavaOS Architecture
 
-**Status:** `Planned` (Design Specification — no runtime, kernel, or compiler functionality is implemented yet)
+**Status:** `In Progress` (Design Specification — core **J-ELF** ELF64 binary module implemented; no kernel, compiler backend, or runtime is implemented yet)
 
 This document defines the target layered architecture of **JavaOS** (codename **J-Core**), an independent x86_64 operating system written primarily in Java.
 
@@ -80,7 +80,8 @@ These three components have distinct responsibilities and must not be conflated:
 
 | Component | Runs Where | Role | Required for First Boot? |
 | :--- | :--- | :--- | :--- |
-| **J-AOT** (`compiler/javaos-aot`) | Development host (JDK 21) | Ahead-of-time compiler written in Java that translates a supported subset of Java bytecode into x86_64 native machine code packaged as ELF64. | Yes (produces the bootable kernel binary) |
+| **J-ELF** (`elf/javaos-elf`) | Development host (JDK 21) | Pure-Java ELF64 data structures, serializer, and binary layout validator consumed by J-AOT. | Yes (encodes the kernel ELF64 container) |
+| **J-AOT** (`compiler/javaos-aot`) | Development host (JDK 21) | Ahead-of-time compiler written in Java that translates a supported subset of Java bytecode into x86_64 native machine code packaged via J-ELF. | Yes (produces the bootable kernel binary) |
 | **J-Core** (`kernel/`) | Target x86_64 bare metal | The operating system kernel compiled by J-AOT. Owns CPU state, interrupts, memory, scheduling, and raw hardware access. | Yes (is the kernel) |
 | **JVM-X** (`runtime/`) | Target x86_64 on top of J-Core | Future Java execution environment implemented as part of JavaOS for managed OS services and applications. | No (built after J-Core and memory management) |
 

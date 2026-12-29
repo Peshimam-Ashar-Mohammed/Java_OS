@@ -41,8 +41,12 @@ out/
 .springBeans
 .sts4-cache
 
-# VS Code
-.vscode/
+# VS Code (share workspace configuration, ignore local cache/state)
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
 
 # Windows
 Thumbs.db

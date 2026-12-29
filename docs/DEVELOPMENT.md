@@ -2,7 +2,7 @@
 
 This guide covers setting up a Windows 11 development environment, building and testing JavaOS with Maven, and running repository helper scripts.
 
-> **Current state:** Only the Maven repository scaffold and `compiler/javaos-aot` module declaration exist today. QEMU/OVMF boot execution is planned for Phase 4.
+> **Current state:** Core **J-ELF** (`elf/javaos-elf`) ELF64 structures, serializer, validator, and 20 JUnit 5 unit tests are implemented and passing. `compiler/javaos-aot` remains an empty Maven scaffold. QEMU/OVMF boot execution is planned for Phase 4.
 
 ---
 
@@ -58,15 +58,37 @@ mvn clean
 ### Using PowerShell wrapper scripts
 
 ```powershell
-# Build and test (stops immediately on failure)
+# Clean build and run all tests (stops immediately on failure)
 .\scripts\build.ps1
+
+# Compile only (skip test execution)
+.\scripts\build.ps1 -CompileOnly
 
 # Build with packaging
 .\scripts\build.ps1 -Package
 
+# Run all tests without cleaning
+.\scripts\test.ps1
+
+# Run a single test class or method
+.\scripts\test.ps1 -Test "Elf64HeaderTest"
+.\scripts\test.ps1 -Test "Elf64HeaderTest#x86_64ExecutableSerializesExactFieldOffsets"
+
 # Clean Maven target directories
 .\scripts\clean.ps1
 ```
+
+### Using VS Code (No Manual Commands Required)
+
+Install the recommended extensions prompted by `.vscode/extensions.json` (Extension Pack for Java, Language Support for Java, Debugger for Java, Test Runner for Java, Maven for Java).
+
+- **Individual test method or class:** Open any `*Test.java` file (for example, under `elf/javaos-elf/src/test/java/org/javaos/elf/`) and click the **Run Test** / **Debug Test** CodeLens button above the class or method, or run it from the **Testing** sidebar panel.
+- **Complete Maven test suite:** Run the default test task (**Terminal → Run Test Task...** or **Command Palette → `Tasks: Run Test Task`** → `JavaOS: Run All Tests (Maven)`).
+- **Single test via task:** **Terminal → Run Task... → `JavaOS: Run Single Test (Class or Method)`**.
+- **Clean build & test:** Press **`Ctrl+Shift+B`** (`JavaOS: Clean Build & Test (Maven)`).
+- **Other configured tasks:** `Compile All Modules`, `Package Modules`, `Clean Generated Artifacts`, and `Check Environment`.
+
+> **IDE limitation:** The editor's top-right **Run** button only runs a `main` method on the active file; it cannot execute the full Maven multi-module test suite directly. Use **Terminal → Run Test Task...** (one-click default test task) or the **Testing** sidebar panel's **Run All Tests** button instead.
 
 The root `pom.xml` configures `maven-enforcer-plugin` to require **Java 21+** and **Maven 3.9.0+**. Builds fail loudly if older versions are used.
 

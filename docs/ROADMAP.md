@@ -1,6 +1,6 @@
 # JavaOS Development Roadmap
 
-**Status:** `In Progress` (Phase 1)
+**Status:** `In Progress` (Phase 2)
 
 This roadmap defines the milestone sequence for JavaOS. Phases are ordered by strict technical dependency. No speculative completion dates are assigned.
 
@@ -17,8 +17,8 @@ Status values used across this document:
 
 | Phase | Name | Status | Primary Modules |
 | :--- | :--- | :--- | :--- |
-| 1 | Repository and Environment Setup | `In Progress` | Root, `docs/`, `scripts/`, `.github/`, `compiler/javaos-aot` |
-| 2 | ELF64 Generation | `Planned` | `compiler/javaos-aot` |
+| 1 | Repository and Environment Setup | `Tested` | Root, `docs/`, `scripts/`, `.github/`, `.vscode/`, `compiler/javaos-aot` |
+| 2 | ELF64 Generation | `In Progress` | `elf/javaos-elf` |
 | 3 | J-AOT Compiler Prototype | `Planned` | `compiler/javaos-aot` |
 | 4 | First Native Kernel Boot | `Planned` | `boot/`, `kernel/`, `tools/image-builder` |
 | 5 | Kernel Foundations | `Planned` | `kernel/` |
@@ -35,7 +35,7 @@ Status values used across this document:
 
 ## Phase 1: Repository and Environment Setup
 
-**Status:** `In Progress`
+**Status:** `Tested`
 
 - **Objectives:** Establish a clean, maintainable Maven multi-module repository, architectural documentation, CI pipeline, and Windows development scripts without premature implementation code.
 - **Tasks:**
@@ -56,14 +56,14 @@ Status values used across this document:
 
 ## Phase 2: ELF64 Generation
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
-- **Objectives:** Build a tested, pure-Java ELF64 binary writer inside `compiler/javaos-aot`.
+- **Objectives:** Build a tested, pure-Java ELF64 binary writer inside `elf/javaos-elf`.
 - **Tasks:**
-  - Model ELF64 file header, program headers (`PT_LOAD`), section headers, string tables, and symbol tables.
-  - Serialize little-endian binary structures strictly matching the System V AMD64 ELF64 specification.
-  - Add minimal x86_64 raw byte sequence fixture emission for format verification (e.g., `cli; hlt` loop).
-  - Write JUnit 5 tests validating header magic bytes, offsets, alignment, sizes, and entry point encoding.
+  - Model ELF64 file header, program headers (`PT_LOAD`), section headers, and string tables (`Implemented` & `Tested`).
+  - Serialize little-endian binary structures strictly matching the System V AMD64 ELF64 specification (`Implemented` & `Tested`).
+  - Validate ELF64 header, bounds, alignment congruence, and `SHT_NULL` invariants (`Implemented` & `Tested`).
+  - Add symbol table (`Elf64_Sym`), relocation (`Elf64_Rela`), and higher-level executable image builder (`Planned`).
 - **Dependencies:** Phase 1.
 - **Acceptance Criteria:**
   - Generates valid little-endian ELF64 executables verified byte-for-byte by unit tests and standard inspection tools (`objdump`/`readelf` where available).

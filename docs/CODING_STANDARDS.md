@@ -6,8 +6,8 @@ These standards apply to all Java source code, tests, scripts, and documentation
 
 ## 1. Java Naming Conventions
 
-- **Packages:** All lowercase, reverse-domain prefix `org.javaos.<subsystem>` (e.g., `org.javaos.aot.elf`, `org.javaos.aot.bytecode`, `org.javaos.kernel.cpu`).
-- **JPMS Modules:** Match primary package root (e.g., `org.javaos.aot`).
+- **Packages:** All lowercase, reverse-domain prefix `org.javaos.<subsystem>` (e.g., `org.javaos.elf.model`, `org.javaos.elf.io`, `org.javaos.aot.bytecode`, `org.javaos.kernel.cpu`).
+- **JPMS Modules:** Deferred until module APIs stabilize (see [ADR-009](DECISIONS.md)). When introduced, module names will match the primary package root.
 - **Classes, Interfaces, Records, Enums:** `UpperCamelCase`.
 - **Methods and Fields:** `lowerCamelCase`.
 - **Constants (`static final` immutable values):** `UPPER_SNAKE_CASE`.

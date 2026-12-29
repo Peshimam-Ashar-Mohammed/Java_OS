@@ -23,7 +23,7 @@
 
 **JavaOS** (codename **J-Core**) is a long-term systems-engineering project exploring the design and construction of an independently bootable `x86_64` operating system implemented primarily in **Java 21**.
 
-This repository is currently in **Phase 1: Repository and Environment Setup**. It contains the Maven multi-module build foundation, architectural specifications, engineering standards, CI workflow, and Windows 11 developer scripts.
+This repository is currently in **Phase 2: ELF64 Generation**. It contains the Maven multi-module build foundation, the **J-ELF** (`elf/javaos-elf`) ELF64 model/serializer/validator with 20 passing JUnit 5 tests, the **J-AOT** scaffold, VS Code workspace configuration, architectural specifications, CI workflow, and Windows 11 developer scripts.
 
 > **Important:** JavaOS is **not** a bootable or functional operating system yet. No kernel, compiler backend, JVM runtime, hardware driver, filesystem, or network stack has been implemented. All capabilities below are labeled truthfully as `Planned`, `In Progress`, `Implemented`, or `Tested`.
 
@@ -55,16 +55,30 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check-environment.ps1
 ### Build and run tests
 
 ```powershell
-# Using the PowerShell wrapper (runs mvn clean test and stops on failure)
+# Clean build and run all tests (stops on failure)
 .\scripts\build.ps1
 
-# Or package JAR artifacts
+# Compile only
+.\scripts\build.ps1 -CompileOnly
+
+# Run all tests (or a single test class / method)
+.\scripts\test.ps1
+.\scripts\test.ps1 -Test "Elf64HeaderTest#x86_64ExecutableSerializesExactFieldOffsets"
+
+# Package JAR artifacts
 .\scripts\build.ps1 -Package
 
 # Or invoke Apache Maven directly (cross-platform)
 mvn clean test
 mvn clean package
 ```
+
+### VS Code workflow
+
+- **Individual test class / method:** Click the **Run Test** / **Debug Test** CodeLens button inside any `*Test.java` file, or use the **Testing** sidebar panel.
+- **Full Maven test suite:** Run **Terminal → Run Test Task...** (`JavaOS: Run All Tests (Maven)` — default test task).
+- **Clean build & test:** Press **`Ctrl+Shift+B`** (`JavaOS: Clean Build & Test (Maven)`).
+- See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for all configured VS Code tasks and extension recommendations.
 
 ### Clean build artifacts
 
@@ -169,7 +183,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/BOOT_PROCESS.md](docs/BO
 | CI Pipeline | GitHub Actions (`ubuntu-latest`, Temurin JDK 21) | `Implemented` |
 | Developer Scripts | Windows PowerShell (`check-environment.ps1`, `build.ps1`, `clean.ps1`) | `Implemented` |
 | Target Architecture | `x86_64` (AMD64) | `Planned` |
-| Executable Format | Little-Endian `ELF64` | `Planned` (Phase 2) |
+| Executable Format | Little-Endian `ELF64` (`elf/javaos-elf`) | `In Progress` (Core tested) |
 | Bootloader | Limine (external infrastructure) | `Planned` (Phase 4) |
 | Firmware | UEFI / OVMF (external infrastructure) | `Planned` (Phase 4) |
 | Virtualization | QEMU (`qemu-system-x86_64`) | `Planned` (Phase 4) |
@@ -189,11 +203,19 @@ Java_OS/
 │   ├── workflows/
 │   │   └── java-ci.yml
 │   └── CONTRIBUTING.md
+├── .vscode/
+│   ├── extensions.json        # Recommended Java & Maven extensions
+│   ├── launch.json            # Valid empty debug config (JUnit uses Test Runner)
+│   ├── settings.json          # UTF-8, LF/CRLF, Maven & Java Test Runner config
+│   └── tasks.json             # One-click build, test, package, clean tasks
 ├── boot/
 │   ├── limine/                # Staging for pinned Limine bootloader assets (Planned)
 │   └── README.md
+├── elf/
+│   ├── javaos-elf/            # Active Maven module: J-ELF (ELF64 model, writer, validator)
+│   └── README.md
 ├── compiler/
-│   ├── javaos-aot/            # Active Maven module scaffold (pom.xml + module-info.java)
+│   ├── javaos-aot/            # Active Maven module scaffold (JPMS deferred)
 │   └── README.md
 ├── kernel/                    # J-Core native kernel (Planned — docs only)
 ├── runtime/                   # JVM-X managed runtime (Planned — docs only)
@@ -227,7 +249,7 @@ Java_OS/
 └── README.md
 ```
 
-Only `compiler/javaos-aot` is currently registered as a Maven module in `pom.xml`. Documentation-only directories are intentionally excluded from `pom.xml` until implementation begins.
+Only `elf/javaos-elf` and `compiler/javaos-aot` are currently registered as Maven modules in `pom.xml`. Documentation-only directories are intentionally excluded from `pom.xml` until implementation begins.
 
 ---
 
@@ -236,10 +258,10 @@ Only `compiler/javaos-aot` is currently registered as a Maven module in `pom.xml
 | Component | Status | Notes |
 | :--- | :--- | :--- |
 | Repository structure & module docs | `Implemented` | All subsystem directories documented |
-| Maven 3.9+ / Java 21 parent & `javaos-aot` scaffold | `Tested` | `pom.xml` + `module-info.java`, verified with `mvn clean test` |
-| Windows PowerShell workflow scripts | `Implemented` | Environment check, build, and clean |
+| Maven 3.9+ / Java 21 parent & `javaos-aot` scaffold | `Tested` | `pom.xml` verified with `mvn clean test` & `mvn package` (JPMS deferred) |
+| VS Code workspace config & PowerShell scripts | `Implemented` | Extensions, settings, tasks, `check-environment.ps1`, `build.ps1`, `test.ps1`, `clean.ps1` |
 | GitHub Actions CI (`java-ci.yml`) | `Implemented` | Builds and tests on `ubuntu-latest` with JDK 21 |
-| ELF64 binary emitter | `Planned` | Phase 2 |
+| ELF64 core model, writer & validator (`elf/javaos-elf`) | `Tested` | 20 JUnit 5 tests passing; symbols, relocations & image builder planned |
 | J-AOT bytecode parser & `x86_64` codegen | `Planned` | Phase 3 — no Java 21 bytecode support yet |
 | Limine boot image & first kernel boot | `Planned` | Phase 4 |
 | J-Core GDT/TSS/IDT & diagnostics | `Planned` | Phase 5 |
@@ -257,8 +279,8 @@ Only `compiler/javaos-aot` is currently registered as a Maven module in `pom.xml
 
 Full objectives, tasks, dependencies, and acceptance criteria are tracked in [docs/ROADMAP.md](docs/ROADMAP.md). No speculative dates are assigned.
 
-1. **Phase 1:** Repository and environment setup — `In Progress`
-2. **Phase 2:** ELF64 generation — `Planned`
+1. **Phase 1:** Repository and environment setup — `Tested`
+2. **Phase 2:** ELF64 generation — `In Progress` (`elf/javaos-elf` core tested)
 3. **Phase 3:** J-AOT compiler prototype — `Planned`
 4. **Phase 4:** First native kernel boot — `Planned`
 5. **Phase 5:** Kernel foundations — `Planned`
@@ -303,8 +325,8 @@ Full objectives, tasks, dependencies, and acceptance criteria are tracked in [do
 - **Root build config:** `pom.xml` (`org.javaos:javaos-parent:0.1.0-SNAPSHOT`)
 - **Enforced constraints:** `maven-enforcer-plugin` fails builds running on JDK < 21 or Maven < 3.9.0.
 - **Compiler settings:** `--release 21`, UTF-8 source/reporting encoding, `-parameters` enabled.
-- **Test runner:** `maven-surefire-plugin` with `useModulePath=true` and JUnit Jupiter 5 managed via `junit-bom`.
-- **Current test count:** `0` unit tests (no implementation classes exist yet; Phase 2 introduces the first ELF64 unit tests).
+- **Test runner:** `maven-surefire-plugin` with `useModulePath=false` and JUnit Jupiter 5 managed via `junit-bom`.
+- **Current test count:** `20` unit tests passing in `elf/javaos-elf` (`0` tests in `compiler/javaos-aot` scaffold).
 
 ---
 

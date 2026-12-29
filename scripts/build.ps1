@@ -9,6 +9,9 @@
 .PARAMETER Package
     Runs 'mvn clean package' instead of 'mvn clean test'.
 
+.PARAMETER CompileOnly
+    Runs 'mvn test-compile' without running tests.
+
 .PARAMETER SkipTests
     Adds '-DskipTests' to the Maven invocation.
 #>
@@ -16,6 +19,7 @@
 [CmdletBinding()]
 param(
     [switch]$Package,
+    [switch]$CompileOnly,
     [switch]$SkipTests
 )
 
@@ -35,8 +39,14 @@ if ($null -eq $mvnCmd) {
     exit 1
 }
 
-$mavenGoals = if ($Package) { @("clean", "package") } else { @("clean", "test") }
-if ($SkipTests) {
+$mavenGoals = if ($CompileOnly) {
+    @("test-compile")
+} elseif ($Package) {
+    @("clean", "package")
+} else {
+    @("clean", "test")
+}
+if ($SkipTests -and -not $CompileOnly) {
     $mavenGoals += "-DskipTests"
 }
 

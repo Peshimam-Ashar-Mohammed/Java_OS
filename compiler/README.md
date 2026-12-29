@@ -8,7 +8,7 @@ This directory hosts JavaOS's ahead-of-time compilation toolchain, written in Ja
 
 | Path | Artifact ID | Status | Description |
 | :--- | :--- | :--- | :--- |
-| `javaos-aot/` | `org.javaos:javaos-aot` | `In Progress` (Scaffold) | J-AOT compiler module. Currently contains only `pom.xml` and `module-info.java`. |
+| `javaos-aot/` | `org.javaos:javaos-aot` | `In Progress` (Scaffold) | J-AOT compiler module. Empty Maven scaffold (JPMS `module-info.java` deferred until APIs stabilize). |
 
 ## Role in JavaOS
 
@@ -18,7 +18,7 @@ J-AOT is **not** a full JVM and does **not** initially support the full Java 21 
 
 ## Planned Responsibilities
 
-- **Phase 2:** ELF64 binary emitter (headers, program headers, sections, relocations, symbol tables).
+- **Phase 2:** Uses the standalone J-ELF module (`elf/javaos-elf`) for ELF64 binary generation and validation.
 - **Phase 3:** Java `.class` file parser, subset bytecode verifier, minimal intermediate representation (IR), and x86_64 machine code emitter.
 - Emit freestanding ELF64 binaries compatible with the Limine boot protocol.
 

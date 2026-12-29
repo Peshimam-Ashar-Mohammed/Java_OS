@@ -1,0 +1,19 @@
+{
+    "java.import.maven.enabled": true,
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.compile.nullAnalysis.mode": "automatic",
+    "java.test.defaultConfig": "javaos-junit5",
+    "java.test.config": [
+        {
+            "name": "javaos-junit5",
+            "workingDirectory": "${workspaceFolder}"
+        }
+    ],
+    "maven.terminal.useJavaHome": true,
+    "files.encoding": "utf8",
+    "files.eol": "\n",
+    "[powershell]": {
+        "files.eol": "\r\n"
+    },
+    "terminal.integrated.defaultProfile.windows": "PowerShell"
+}

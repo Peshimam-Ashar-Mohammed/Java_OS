@@ -15,7 +15,7 @@
     <packaging>jar</packaging>
 
     <name>JavaOS :: Compiler :: J-AOT</name>
-    <description>Ahead-of-time Java bytecode to x86_64 machine code compiler module (initial scaffold).</description>
+    <description>Ahead-of-time Java bytecode to x86_64 machine code compiler module (scaffold).</description>
 
     <dependencies>
         <dependency>

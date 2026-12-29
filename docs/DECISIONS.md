@@ -52,7 +52,7 @@ This log documents major architectural choices for JavaOS, their context, reason
 
 - **Status:** Accepted
 - **Context:** Need a standard, reliable, cross-platform build system that enforces Java 21 compilation, UTF-8 encoding, dependency consistency, and unit testing on Windows 11 and Linux CI.
-- **Decision:** Use **Apache Maven 3.9+** with explicit `<modules>`, `dependencyManagement` (JUnit 5 BOM), `maven-compiler-plugin` (`release=21`), `maven-surefire-plugin`, and `maven-enforcer-plugin`. Register only real modules (`compiler/javaos-aot` initially).
+- **Decision:** Use **Apache Maven 3.9+** with explicit `<modules>`, `dependencyManagement` (JUnit 5 BOM), `maven-compiler-plugin` (`release=21`), `maven-surefire-plugin`, and `maven-enforcer-plugin`. Register only real modules (`elf/javaos-elf` and `compiler/javaos-aot`).
 - **Consequences:**
   - *Positive:* Predictable CI builds, zero Python/Make dependencies, honest module graph.
   - *Trade-off:* More verbose XML than Gradle; accepted for stability and minimal hidden magic.
@@ -89,3 +89,14 @@ This log documents major architectural choices for JavaOS, their context, reason
 - **Consequences:**
   - *Positive:* Simple, permissive, widely understood by contributors and tooling.
   - *Trade-off:* Minimal copyleft guarantees; acceptable for this project's goals.
+
+---
+
+## ADR-009: Defer JPMS `module-info.java` Descriptors Until APIs Stabilize
+
+- **Status:** Accepted
+- **Context:** Early-stage modules (`javaos-elf`, `javaos-aot`) are evolving rapidly and do not yet define stable public export boundaries. An empty `module-info.java` in `javaos-aot` added friction with classpath-based IDE test runners and offered no isolation benefit yet.
+- **Decision:** Remove `compiler/javaos-aot/src/main/java/module-info.java` and configure Maven Surefire with `<useModulePath>false</useModulePath>` until module APIs stabilize.
+- **Consequences:**
+  - *Positive:* Simpler JUnit 5 discovery in Maven and VS Code Test Runner; fewer premature module boundary edits.
+  - *Trade-off:* JPMS encapsulation checks are deferred until a later milestone.
