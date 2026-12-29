@@ -23,9 +23,9 @@
 
 **JavaOS** (codename **J-Core**) is a long-term systems-engineering project exploring the design and construction of an independently bootable `x86_64` operating system implemented primarily in **Java 21**.
 
-This repository is currently in **Phase 2: ELF64 Generation**. It contains the Maven multi-module build foundation, the **J-ELF** (`elf/javaos-elf`) ELF64 model/serializer/validator with 20 passing JUnit 5 tests, the **J-AOT** scaffold, VS Code workspace configuration, architectural specifications, CI workflow, and Windows 11 developer scripts.
+This repository is currently in **Phase 2–4 bootstrap development**. The pure-Java pipeline (`javac` → **J-AOT** → **J-ELF** → **J-Core ELF64** → **J-Tools Limine ESP**) builds cleanly with **29 passing JUnit 5 tests** and produces a validated 12,728-byte x86_64 ELF64 kernel image staged with official Limine `v12.12.0`.
 
-> **Important:** JavaOS is **not** a bootable or functional operating system yet. No kernel, compiler backend, JVM runtime, hardware driver, filesystem, or network stack has been implemented. All capabilities below are labeled truthfully as `Planned`, `In Progress`, `Implemented`, or `Tested`.
+> **Important:** JavaOS has **not** yet been boot-verified in QEMU because `qemu-system-x86_64` is still pending installation on this Windows host. No memory manager, scheduler, JVM-X runtime, hardware driver, filesystem, or network stack has been implemented yet. All capabilities below are labeled truthfully as `Planned`, `In Progress`, `Implemented`, or `Tested`.
 
 ---
 
@@ -96,19 +96,20 @@ mvn validate
 mvn help:effective-pom
 ```
 
-### Booting under QEMU + UEFI (`Planned` — not runnable yet)
-
-QEMU boot images are **not** generated yet. This workflow will become active in **Phase 4** once `ELF64` emission, the `J-AOT` prototype, Limine configuration, and `tools/image-builder` exist:
+### Build kernel image & launch QEMU (once QEMU is installed)
 
 ```powershell
-# Planned Phase 4 example — will NOT work in Phase 1
-# qemu-system-x86_64 `
-#   -machine q35 `
-#   -cpu qemu64 `
-#   -m 256M `
-#   -drive if=pflash,format=raw,readonly=on,file=<path-to-OVMF_CODE.fd> `
-#   -cdrom build/javaos.iso `
-#   -serial stdio
+# Compile JCoreEntry via J-AOT + J-ELF and stage Limine v12.12.0 ESP in build\esp\
+.\scripts\build-kernel.ps1
+
+# Launch JavaOS in QEMU + OVMF (logs COM1 serial to build\serial.log)
+.\scripts\run-qemu.ps1
+
+# Launch QEMU paused with GDB stub on localhost:1234
+.\scripts\run-qemu.ps1 -DebugGdb
+
+# View latest COM1 serial boot log
+.\scripts\view-boot-log.ps1
 ```
 
 ---
@@ -212,12 +213,14 @@ Java_OS/
 │   ├── limine/                # Staging for pinned Limine bootloader assets (Planned)
 │   └── README.md
 ├── elf/
-│   ├── javaos-elf/            # Active Maven module: J-ELF (ELF64 model, writer, validator)
+│   ├── javaos-elf/            # Active Maven module: J-ELF (ELF64 model, writer, validator, image builder)
 │   └── README.md
 ├── compiler/
-│   ├── javaos-aot/            # Active Maven module scaffold (JPMS deferred)
+│   ├── javaos-aot/            # Active Maven module: J-AOT (.class parser, x86_64 emitter, Limine, CLI)
 │   └── README.md
-├── kernel/                    # J-Core native kernel (Planned — docs only)
+├── kernel/
+│   ├── j-core/                # Active Maven module: J-Core bootstrap entry & intrinsics
+│   └── README.md
 ├── runtime/                   # JVM-X managed runtime (Planned — docs only)
 ├── memory/                    # Physical, virtual, and heap memory (Planned — docs only)
 ├── scheduler/                 # Tasks, context switching, processes (Planned — docs only)
@@ -249,7 +252,7 @@ Java_OS/
 └── README.md
 ```
 
-Only `elf/javaos-elf` and `compiler/javaos-aot` are currently registered as Maven modules in `pom.xml`. Documentation-only directories are intentionally excluded from `pom.xml` until implementation begins.
+Only `elf/javaos-elf`, `compiler/javaos-aot`, `kernel/j-core`, and `tools/image-builder` are currently registered as Maven modules in `pom.xml`. Documentation-only directories are intentionally excluded from `pom.xml` until implementation begins.
 
 ---
 
@@ -261,9 +264,11 @@ Only `elf/javaos-elf` and `compiler/javaos-aot` are currently registered as Mave
 | Maven 3.9+ / Java 21 parent & `javaos-aot` scaffold | `Tested` | `pom.xml` verified with `mvn clean test` & `mvn package` (JPMS deferred) |
 | VS Code workspace config & PowerShell scripts | `Implemented` | Extensions, settings, tasks, `check-environment.ps1`, `build.ps1`, `test.ps1`, `clean.ps1` |
 | GitHub Actions CI (`java-ci.yml`) | `Implemented` | Builds and tests on `ubuntu-latest` with JDK 21 |
-| ELF64 core model, writer & validator (`elf/javaos-elf`) | `Tested` | 20 JUnit 5 tests passing; symbols, relocations & image builder planned |
-| J-AOT bytecode parser & `x86_64` codegen | `Planned` | Phase 3 — no Java 21 bytecode support yet |
-| Limine boot image & first kernel boot | `Planned` | Phase 4 |
+| ELF64 model, writer, validator & image builder (`elf/javaos-elf`) | `Tested` | 21 JUnit 5 tests passing; symbols & relocations planned |
+| J-AOT bootstrap compiler (`compiler/javaos-aot`) | `Tested` | 6 JUnit 5 tests passing; compiles real `javac` output to Limine ELF64 |
+| J-Core bootstrap entry & intrinsics (`kernel/j-core`) | `Implemented` | Compiles via J-AOT to validated 12,728-byte `build/kernel.elf` |
+| J-Tools ESP image builder (`tools/image-builder`) | `Tested` | 2 JUnit 5 tests passing; stages Limine v12.12.0 + `kernel.elf` |
+| Live QEMU + OVMF boot verification | `In Progress` | Scripts ready; pending QEMU installation on host |
 | J-Core GDT/TSS/IDT & diagnostics | `Planned` | Phase 5 |
 | Physical / virtual / heap memory | `Planned` | Phase 6 |
 | JVM-X runtime & garbage collector | `Planned` | Phase 7 |
@@ -326,7 +331,7 @@ Full objectives, tasks, dependencies, and acceptance criteria are tracked in [do
 - **Enforced constraints:** `maven-enforcer-plugin` fails builds running on JDK < 21 or Maven < 3.9.0.
 - **Compiler settings:** `--release 21`, UTF-8 source/reporting encoding, `-parameters` enabled.
 - **Test runner:** `maven-surefire-plugin` with `useModulePath=false` and JUnit Jupiter 5 managed via `junit-bom`.
-- **Current test count:** `20` unit tests passing in `elf/javaos-elf` (`0` tests in `compiler/javaos-aot` scaffold).
+- **Current test count:** `29` unit tests passing (`21` in `elf/javaos-elf`, `6` in `compiler/javaos-aot`, `2` in `tools/image-builder`).
 
 ---
 

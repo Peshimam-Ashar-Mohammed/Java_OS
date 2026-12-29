@@ -40,6 +40,8 @@
     <modules>
         <module>elf/javaos-elf</module>
         <module>compiler/javaos-aot</module>
+        <module>kernel/j-core</module>
+        <module>tools/image-builder</module>
     </modules>
 
     <dependencyManagement>

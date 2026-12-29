@@ -2,7 +2,7 @@
 
 This guide covers setting up a Windows 11 development environment, building and testing JavaOS with Maven, and running repository helper scripts.
 
-> **Current state:** Core **J-ELF** (`elf/javaos-elf`) ELF64 structures, serializer, validator, and 20 JUnit 5 unit tests are implemented and passing. `compiler/javaos-aot` remains an empty Maven scaffold. QEMU/OVMF boot execution is planned for Phase 4.
+> **Current state:** All 4 active Maven modules (`elf/javaos-elf`, `compiler/javaos-aot`, `kernel/j-core`, `tools/image-builder`) build cleanly with **29 passing JUnit 5 tests**. `scripts/build-kernel.ps1` compiles `JCoreEntry._start()` into a validated 12,728-byte x86_64 ELF64 binary (`build/kernel.elf`) and stages a Limine v12.12.0 UEFI ESP directory (`build/esp/`). QEMU live boot verification is pending QEMU installation on the host.
 
 ---
 
@@ -78,14 +78,36 @@ mvn clean
 .\scripts\clean.ps1
 ```
 
+### Kernel Image & QEMU Boot Scripts
+
+```powershell
+# Compile JCoreEntry via J-AOT + J-ELF and stage UEFI/Limine ESP in build\esp\
+.\scripts\build-kernel.ps1
+
+# Launch JavaOS inside QEMU + OVMF (logs COM1 serial output to build\serial.log)
+.\scripts\run-qemu.ps1
+
+# Launch QEMU paused with GDB stub on localhost:1234
+.\scripts\run-qemu.ps1 -DebugGdb
+
+# Headless smoke test with timeout (prints COM1 serial log to terminal)
+.\scripts\run-qemu.ps1 -Headless -TimeoutSeconds 10
+
+# Display latest COM1 serial boot log
+.\scripts\view-boot-log.ps1
+```
+
 ### Using VS Code (No Manual Commands Required)
 
 Install the recommended extensions prompted by `.vscode/extensions.json` (Extension Pack for Java, Language Support for Java, Debugger for Java, Test Runner for Java, Maven for Java).
 
-- **Individual test method or class:** Open any `*Test.java` file (for example, under `elf/javaos-elf/src/test/java/org/javaos/elf/`) and click the **Run Test** / **Debug Test** CodeLens button above the class or method, or run it from the **Testing** sidebar panel.
-- **Complete Maven test suite:** Run the default test task (**Terminal → Run Test Task...** or **Command Palette → `Tasks: Run Test Task`** → `JavaOS: Run All Tests (Maven)`).
+- **Individual test method or class:** Open any `*Test.java` file and click the **Run Test** / **Debug Test** CodeLens button above the class or method, or run it from the **Testing** sidebar panel.
+- **Complete Maven test suite:** Run the default test task (**Terminal → Run Test Task...** → `JavaOS: Run All Tests (Maven)`).
 - **Single test via task:** **Terminal → Run Task... → `JavaOS: Run Single Test (Class or Method)`**.
 - **Clean build & test:** Press **`Ctrl+Shift+B`** (`JavaOS: Clean Build & Test (Maven)`).
+- **Build kernel image:** `JavaOS: Build Kernel Image (J-AOT + J-ELF + Limine)`.
+- **Launch QEMU:** `JavaOS: Launch QEMU (UEFI + Limine)` or `JavaOS: Launch QEMU with Debugging (GDB :1234)`.
+- **View boot logs:** `JavaOS: View Boot Logs (COM1 Serial)`.
 - **Other configured tasks:** `Compile All Modules`, `Package Modules`, `Clean Generated Artifacts`, and `Check Environment`.
 
 > **IDE limitation:** The editor's top-right **Run** button only runs a `main` method on the active file; it cannot execute the full Maven multi-module test suite directly. Use **Terminal → Run Test Task...** (one-click default test task) or the **Testing** sidebar panel's **Run All Tests** button instead.
@@ -100,7 +122,7 @@ These are **not** required for Phase 1–3 compiler and ELF64 development, but w
 
 - **QEMU for Windows:** Install from the official QEMU Windows builds (or via `winget install SoftwareFreedomConservancy.QEMU`), then ensure the QEMU install directory containing `qemu-system-x86_64.exe` is on your `PATH`.
 - **OVMF Firmware:** Bundled with modern QEMU distributions under `share\edk2-x86_64-code.fd` (or downloadable from EDK2/TianoCore releases).
-- **Limine:** Will be pinned to a verified release tag in Phase 4 under `boot/limine/`. Binaries are ignored by Git.
+- **Limine:** Official `v12.12.0` binary release is staged locally under `boot\limine\v12.12.0\limine-binary\` (SHA-256: `94A02D9F4E35708FB3320B3CF371C7D2B8DD7500E4D71B67642BAF8DD626E64B`). Binaries remain excluded from Git via `.gitignore`.
 
 ---
 

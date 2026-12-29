@@ -18,9 +18,9 @@ Status values used across this document:
 | Phase | Name | Status | Primary Modules |
 | :--- | :--- | :--- | :--- |
 | 1 | Repository and Environment Setup | `Tested` | Root, `docs/`, `scripts/`, `.github/`, `.vscode/`, `compiler/javaos-aot` |
-| 2 | ELF64 Generation | `In Progress` | `elf/javaos-elf` |
-| 3 | J-AOT Compiler Prototype | `Planned` | `compiler/javaos-aot` |
-| 4 | First Native Kernel Boot | `Planned` | `boot/`, `kernel/`, `tools/image-builder` |
+| 2 | ELF64 Generation | `In Progress` | `elf/javaos-elf` (21 tests passing) |
+| 3 | J-AOT Compiler Prototype | `In Progress` | `compiler/javaos-aot` (6 tests passing) |
+| 4 | First Native Kernel Boot | `In Progress` | `boot/`, `kernel/j-core`, `tools/image-builder` (2 tests passing) |
 | 5 | Kernel Foundations | `Planned` | `kernel/` |
 | 6 | Memory Management | `Planned` | `memory/`, `kernel/` |
 | 7 | JVM-X Runtime | `Planned` | `runtime/`, `memory/` |
@@ -63,7 +63,8 @@ Status values used across this document:
   - Model ELF64 file header, program headers (`PT_LOAD`), section headers, and string tables (`Implemented` & `Tested`).
   - Serialize little-endian binary structures strictly matching the System V AMD64 ELF64 specification (`Implemented` & `Tested`).
   - Validate ELF64 header, bounds, alignment congruence, and `SHT_NULL` invariants (`Implemented` & `Tested`).
-  - Add symbol table (`Elf64_Sym`), relocation (`Elf64_Rela`), and higher-level executable image builder (`Planned`).
+  - Add `Elf64ImageBuilder` for multi-segment higher-half `ET_EXEC` images (`Implemented` & `Tested`).
+  - Add symbol table (`Elf64_Sym`) and relocation (`Elf64_Rela`) entries (`Planned`).
 - **Dependencies:** Phase 1.
 - **Acceptance Criteria:**
   - Generates valid little-endian ELF64 executables verified byte-for-byte by unit tests and standard inspection tools (`objdump`/`readelf` where available).
@@ -73,7 +74,7 @@ Status values used across this document:
 
 ## Phase 3: J-AOT Compiler Prototype
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 - **Objectives:** Compile a strictly defined freestanding subset of Java bytecode into x86_64 native machine code packaged as ELF64.
 - **Tasks:**
@@ -93,7 +94,7 @@ Status values used across this document:
 
 ## Phase 4: First Native Kernel Boot
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 - **Objectives:** Boot a minimal J-Core ELF64 binary compiled by J-AOT under QEMU with OVMF (UEFI) and Limine.
 - **Tasks:**

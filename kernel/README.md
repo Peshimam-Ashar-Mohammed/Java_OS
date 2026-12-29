@@ -1,35 +1,25 @@
 # Kernel (`kernel/`)
 
-**Status:** `Planned`
+**Status:** `In Progress` (Freestanding bootstrap entry `JCoreEntry._start()` implemented & compiles to ELF64 via J-AOT)
 
-This directory will contain **J-Core**, the independent x86_64 native operating system kernel for JavaOS.
+This directory contains **J-Core**, the independent x86_64 native operating system kernel for JavaOS.
 
-## Purpose
+## Submodules
 
-J-Core is the foundational execution layer loaded directly by the Limine bootloader after UEFI firmware handoff. It is written in a freestanding subset of Java and compiled ahead of time to native x86_64 machine code by J-AOT.
+| Path | Artifact ID | Status | Description |
+| :--- | :--- | :--- | :--- |
+| `j-core/` | `org.javaos:javaos-kernel` | `Implemented` (Bootstrap entry) | Freestanding Java entry (`JCoreEntry._start()`) and intrinsic contracts (`Cpu`, `PortIo`, `Serial`) lowered by J-AOT. |
 
-There is no Linux kernel or external hypervisor kernel underneath J-Core.
+## Bootstrap Entry
 
-## Planned Responsibilities
+`org.javaos.kernel.JCoreEntry._start()` is compiled by `javac --release 21` into JVM bytecode, translated by **J-AOT** into native x86_64 machine code, packaged by **J-ELF** into a higher-half ELF64 binary (`build/kernel.elf`), and staged with **Limine** (`boot/limine/`) via **J-Tools** (`tools/image-builder`).
 
-- **Phase 4:** Minimal Limine-compatible ELF64 entry point and initial boot verification (e.g., serial output).
-- **Phase 5:** CPU initialization and kernel foundations:
-  - Global Descriptor Table (GDT) and Task State Segment (TSS)
-  - Interrupt Descriptor Table (IDT) and exception/fault handlers
-  - Early diagnostic logging (COM1 serial port)
-  - Basic panic and halt path
-  - Hardware timer initialization
-- Define low-level hardware abstraction interfaces consumed by memory, scheduler, driver, and runtime subsystems.
+## Planned Responsibilities (Phase 5+)
 
-## Dependencies
-
-- `compiler/javaos-aot` (ELF64 generation and x86_64 code emission)
-- `boot/` (Limine boot protocol handoff)
-- `tools/image-builder` (bootable UEFI image assembly)
-
-## Note
-
-This directory is currently documentation-only and is not yet registered as a Maven module. No kernel source code has been written.
+- Global Descriptor Table (GDT) and Task State Segment (TSS).
+- Interrupt Descriptor Table (IDT) and CPU exception handlers.
+- Structured kernel diagnostic logging and panic handler.
+- Timer initialization and hardware abstraction layer.
 
 ## Related Documentation
 

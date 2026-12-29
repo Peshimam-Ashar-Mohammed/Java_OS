@@ -82,5 +82,9 @@ dist/
 *.sys
 *.fd
 OVMF_VARS*.fd
+# Third-party downloaded boot binaries & firmware (kept locally, never committed)
+boot/limine/v*/
+boot/ovmf/
+*.exe
 serial*.log
 qemu*.log

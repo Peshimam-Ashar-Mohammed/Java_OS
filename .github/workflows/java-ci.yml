@@ -35,3 +35,11 @@ jobs:
 
       - name: Build and run unit tests
         run: mvn --batch-mode --no-transfer-progress clean test
+
+      - name: Compile kernel ELF64 image with J-AOT and J-ELF
+        run: |
+          java -cp elf/javaos-elf/target/classes:compiler/javaos-aot/target/classes \
+            org.javaos.aot.JAotMain \
+            kernel/j-core/target/classes/org/javaos/kernel/JCoreEntry.class \
+            _start \
+            build/kernel.elf

@@ -2,28 +2,6 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "JavaOS: Run All Tests (Maven)",
-            "type": "shell",
-            "command": "powershell",
-            "args": [
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                "${workspaceFolder}\\scripts\\test.ps1"
-            ],
-            "group": {
-                "kind": "test",
-                "isDefault": true
-            },
-            "presentation": {
-                "reveal": "always",
-                "panel": "shared",
-                "clear": true
-            },
-            "problemMatcher": []
-        },
-        {
             "label": "JavaOS: Clean Build & Test (Maven)",
             "type": "shell",
             "command": "powershell",
@@ -46,16 +24,24 @@
             "problemMatcher": []
         },
         {
-            "label": "JavaOS: Compile All Modules",
+            "label": "JavaOS: Run All Tests (Maven)",
             "type": "shell",
-            "command": "mvn",
+            "command": "powershell",
             "args": [
-                "test-compile"
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\scripts\\test.ps1"
             ],
-            "group": "build",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
             "presentation": {
                 "reveal": "always",
-                "panel": "shared"
+                "panel": "shared",
+                "clear": true
             },
             "problemMatcher": []
         },
@@ -81,6 +67,20 @@
             "problemMatcher": []
         },
         {
+            "label": "JavaOS: Compile All Modules",
+            "type": "shell",
+            "command": "mvn",
+            "args": [
+                "test-compile"
+            ],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "JavaOS: Package Modules",
             "type": "shell",
             "command": "powershell",
@@ -96,6 +96,80 @@
             "presentation": {
                 "reveal": "always",
                 "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "JavaOS: Build Kernel Image (J-AOT + J-ELF + Limine)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\scripts\\build-kernel.ps1"
+            ],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared",
+                "clear": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "JavaOS: Launch QEMU (UEFI + Limine)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\scripts\\run-qemu.ps1"
+            ],
+            "dependsOn": "JavaOS: Build Kernel Image (J-AOT + J-ELF + Limine)",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "JavaOS: Launch QEMU with Debugging (GDB :1234)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\scripts\\run-qemu.ps1",
+                "-DebugGdb"
+            ],
+            "dependsOn": "JavaOS: Build Kernel Image (J-AOT + J-ELF + Limine)",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "JavaOS: View Boot Logs (COM1 Serial)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\scripts\\view-boot-log.ps1"
+            ],
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared",
+                "clear": true
             },
             "problemMatcher": []
         },
@@ -139,7 +213,7 @@
         {
             "id": "testTarget",
             "type": "promptString",
-            "description": "Enter test class or Class#method (e.g. Elf64HeaderTest or Elf64HeaderTest#rejectsInvalidHeaderSize)",
+            "description": "Enter test class or Class#method (e.g. Elf64HeaderTest or JAotCompilerTest#compilesRealJavacKernelClassToValidatedElf64WithLimineMarkers)",
             "default": "Elf64HeaderTest"
         }
     ]

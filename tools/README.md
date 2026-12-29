@@ -1,28 +1,18 @@
 # Developer Tools (`tools/`)
 
-**Status:** `Planned`
+**Status:** `In Progress` (Pure-Java UEFI/Limine ESP image builder implemented & unit-tested)
 
-This directory will contain host-side Java tooling used to inspect, package, and validate JavaOS build outputs without relying on Python scripts or custom C utilities.
+This directory contains host-side Java tooling used to package and validate JavaOS build outputs without Python scripts or custom C utilities.
 
-## Planned Submodules
+## Submodules
 
-| Path | Status | Description |
-| :--- | :--- | :--- |
-| `image-builder/` | `Planned` | Java-based tool to assemble bootable UEFI/Limine disk or ISO images containing the J-Core ELF64 kernel. |
+| Path | Artifact ID | Status | Description |
+| :--- | :--- | :--- | :--- |
+| `image-builder/` | `org.javaos:javaos-image-builder` | `Tested` | Validates `kernel.elf` via J-ELF and stages a UEFI/Limine ESP directory (`EFI/BOOT/BOOTX64.EFI`, `EFI/BOOT/limine.conf`, `boot/kernel.elf`) for QEMU booting. |
 
-## Planned Responsibilities
+## Verification
 
-- Assemble EFI System Partition (ESP) directory layouts and bootable images for QEMU/OVMF.
-- Validate generated ELF64 headers, segments, and Limine request structures.
-- Enforce reproducible artifact layout for local builds and future CI boot smoke tests.
-
-## Language Policy
-
-All custom tools placed under `tools/` must be written in Java 21 and built via Maven. Windows PowerShell scripts under `scripts/` are limited to thin developer workflow wrappers.
-
-## Note
-
-This directory is currently documentation-only and is not yet registered as a Maven module. `image-builder/` is a placeholder directory awaiting Phase 4.
+- 2 JUnit 5 tests in `EspImageBuilderTest` verify staging layout, `limine.conf` generation, and rejection of invalid ELF64 inputs.
 
 ## Related Documentation
 

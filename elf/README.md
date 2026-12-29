@@ -8,7 +8,7 @@ This directory contains **J-ELF**, JavaOS's pure-Java implementation of the Syst
 
 | Path | Artifact ID | Status | Description |
 | :--- | :--- | :--- | :--- |
-| `javaos-elf/` | `org.javaos:javaos-elf` | `Tested` (Core Phase 2) | Standards-compliant ELF64 data structures, writer, validator, and JUnit 5 test suite. |
+| `javaos-elf/` | `org.javaos:javaos-elf` | `Tested` (Core + ImageBuilder) | Standards-compliant ELF64 data structures, writer, validator, multi-segment `Elf64ImageBuilder`, and 21 JUnit 5 tests. |
 
 ## Package Structure (`org.javaos.elf`)
 
@@ -17,6 +17,7 @@ This directory contains **J-ELF**, JavaOS's pure-Java implementation of the Syst
 | `org.javaos.elf.format` | ELF64 constants, class/data/OSABI/type/machine enums, program and section header types and flags. |
 | `org.javaos.elf.model` | Immutable, validated ELF64 structures (`Elf64Header`, `Elf64ProgramHeader`, `Elf64SectionHeader`, `Elf64StringTable`). |
 | `org.javaos.elf.io` | Binary serialization (`Elf64Writer`), layout/bounds validation (`Elf64Validator`), and `ElfValidationException`. |
+| `org.javaos.elf.builder` | High-level `Elf64ImageBuilder` producing page-congruent higher-half `ET_EXEC` ELF64 executables. |
 
 ## Current Scope vs. Planned Work
 

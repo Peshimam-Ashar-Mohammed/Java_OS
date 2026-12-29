@@ -1,36 +1,32 @@
 # Compiler Subsystem (`compiler/`)
 
-**Status:** `In Progress` (Maven scaffold only — no compiler logic implemented)
+**Status:** `In Progress` (Initial bootstrap J-AOT compiler implemented & unit-tested)
 
-This directory hosts JavaOS's ahead-of-time compilation toolchain, written in Java 21.
+This directory hosts **J-AOT**, JavaOS's pure-Java ahead-of-time compilation toolchain.
 
 ## Submodules
 
 | Path | Artifact ID | Status | Description |
 | :--- | :--- | :--- | :--- |
-| `javaos-aot/` | `org.javaos:javaos-aot` | `In Progress` (Scaffold) | J-AOT compiler module. Empty Maven scaffold (JPMS `module-info.java` deferred until APIs stabilize). |
+| `javaos-aot/` | `org.javaos:javaos-aot` | `Tested` (Bootstrap subset) | Pure-Java `.class` parser, x86_64 emitter, Limine v12 request builder, freestanding bytecode compiler, and CLI (`JAotMain`). |
 
-## Role in JavaOS
+## Implemented Bootstrap Subset (v0.1)
 
-**J-AOT** is the ahead-of-time compiler that will translate a strictly defined, freestanding subset of Java bytecode into x86_64 native machine code packaged as ELF64 binaries.
+- **Classfile parser (`org.javaos.aot.bytecode`):** Parses JVM `.class` files up to major version 65 (Java 21), including constant pool entries and `Code` attributes.
+- **x86_64 emitter (`org.javaos.aot.compiler.X86Emitter`):** Emits Intel SDM encodings for `cli`, `sti`, `hlt`, `ret`, `mov dx, imm16`, `mov al, imm8`, `mov rsi, imm64`, `out dx, al`, `in al, dx`, `call rel32`, COM1 UART 16550 init, and NUL-terminated COM1 string output.
+- **Limine protocol (`org.javaos.aot.compiler.LimineProtocol`):** Emits official v12 start/end markers and base revision 3 descriptor in a writable `.limine_requests` higher-half segment.
+- **Supported bytecodes:** `nop`, `iconst_m1..5`, `bipush`, `sipush`, `ldc`/`ldc_w` (`String`/`Integer`), `return`, and `invokestatic` targeting `Cpu`, `PortIo`, and `Serial` intrinsics.
+- **Fail-fast behavior:** Any unsupported opcode or method reference throws `AotCompilationException` with exact opcode and bytecode offset.
+- **Tests:** 6 JUnit 5 tests passing (including compiling real `javac --release 21` output into a validated ELF64 binary).
 
-J-AOT is **not** a full JVM and does **not** initially support the full Java 21 bytecode specification. It exists specifically to compile the J-Core native kernel and early low-level runtime components before JVM-X exists.
+## Planned (Not Yet Implemented)
 
-## Planned Responsibilities
-
-- **Phase 2:** Uses the standalone J-ELF module (`elf/javaos-elf`) for ELF64 binary generation and validation.
-- **Phase 3:** Java `.class` file parser, subset bytecode verifier, minimal intermediate representation (IR), and x86_64 machine code emitter.
-- Emit freestanding ELF64 binaries compatible with the Limine boot protocol.
-
-## Non-Goals (Initial Phases)
-
-- Full Java 21 language/bytecode coverage.
-- Dynamic class loading, reflection, or runtime JIT compilation.
-- Full standard library (`java.base`) compilation.
+- Local variables, arithmetic, bitwise ops, loops, conditionals, and general static method calls.
+- Register allocator and minimal IR.
+- Static fields, structs, arrays, and floating-point handling.
 
 ## Related Documentation
 
 - [Architecture](../docs/ARCHITECTURE.md)
 - [Java Runtime Strategy](../docs/JAVA_RUNTIME.md)
 - [Roadmap](../docs/ROADMAP.md)
-- [Coding Standards](../docs/CODING_STANDARDS.md)
