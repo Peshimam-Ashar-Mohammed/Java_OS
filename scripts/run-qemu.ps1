@@ -96,11 +96,18 @@ if ($nativeQemu) {
     Write-Host ""
 
     if ($TimeoutSeconds -gt 0) {
-        $proc = Start-Process -FilePath $nativeQemu -ArgumentList $qemuArgs -PassThru -NoNewWindow
+        $quotedArgs = $qemuArgs | ForEach-Object {
+            if ($_ -match '\s' -and $_ -notmatch '^"') { "`"$_`"" } else { $_ }
+        }
+        $proc = Start-Process -FilePath $nativeQemu -ArgumentList ($quotedArgs -join ' ') -PassThru -NoNewWindow
         if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
         }
-        if (Test-Path -LiteralPath $logFile) { Get-Content -LiteralPath $logFile }
+        if (Test-Path -LiteralPath $logFile) {
+            Write-Host "--- COM1 SERIAL OUTPUT ---" -ForegroundColor Cyan
+            Get-Content -LiteralPath $logFile
+            Write-Host "--- END SERIAL OUTPUT ---" -ForegroundColor Cyan
+        }
         exit 0
     }
     & $nativeQemu @qemuArgs
