@@ -8,8 +8,13 @@ public final class LimineBoot {
     private LimineBoot() {
     }
 
-    /** Prints active CR3, Limine HHDM offset, memmap entry count, and total usable MiB over COM1. */
-    public static void printInfo() {
+    /** Returns Limine Higher-Half Direct Map (HHDM) virtual offset, or 0 if unavailable. */
+    public static long getHhdmOffset() {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Returns pointer to {@code struct limine_memmap_response}, or 0 if unavailable. */
+    public static long getMemmapResponse() {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
 }

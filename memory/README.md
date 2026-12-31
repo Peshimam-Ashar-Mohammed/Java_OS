@@ -1,6 +1,6 @@
 # Memory Management (`memory/`)
 
-**Status:** `In Progress` (PMM + 4-level paging models implemented & unit-tested; bare-metal dynamic mapping next)
+**Status:** `In Progress` (Host-tested `j-memory` models + live bare-metal `BareMetalPmm` & `BareMetalVmm` verified in QEMU 11.2.0; kernel heap next)
 
 This directory contains **J-Memory**, the physical and virtual memory management subsystem for JavaOS.
 

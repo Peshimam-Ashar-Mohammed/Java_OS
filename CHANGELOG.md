@@ -4,6 +4,21 @@ All notable changes to JavaOS (**J-Core**) are documented in this file.
 
 ## [Unreleased]
 
+### Added — Phase 6: CPU Exception Architecture & Bare-Metal Memory Management (v0.3)
+- **CPU Exceptions & 64-bit TSS (`compiler/javaos-aot`, `kernel/j-core`):**
+  - Added 16-byte 64-bit TSS descriptor in GDT (`0x28`/`0x30`), `ltr 0x28`, and 104-byte TSS with `IST1` pointing to a dedicated 16 KiB `#DF` stack in `.bss`.
+  - Replaced single exception stub with 32 normalized per-vector stubs (synthesizing error code `0` for non-error-code vectors, preserving real CPU error code for `8,10,11,12,13,14,17,21,29,30`), saving all 15 GPRs in `isr_common`, and wiring `#DF` (vector 8) to `IST=1`.
+  - Verified live `#BP` (vector 3, `err=0x0`) and live `#PF` (vector 14, `err=0x2`, `CR2=0xFFFFFFFF90001000`) demand-paging fault/retry via `iretq`.
+- **J-AOT 64-bit `long`, Memory Intrinsics & Multi-Class Compilation:**
+  - Added `lconst_0/1`, `ldc2_w`, `lload*`, `lstore*`, `ladd/lsub/lmul/ldiv/lrem/lneg/land/lor/lxor/lshl/lshr/lushr`, `lcmp`, `i2l`, `l2i`, `lreturn`, `pop2`, `dup2`.
+  - Added multi-class `compileKernel(List<ClassFile>, entryClass, entryMethod)` and zero-file-size 64 KiB `.bss` (`NOBITS`) segment.
+  - Added `UnsafeMemory` intrinsics (`readByte`, `writeByte`, `readLong`, `writeLong`, `bssBase`), `Cpu.readTaskRegister`, `Cpu.readCr2`, `Cpu.readCr3`, `Cpu.invlpg`, `Cpu.readTssIst1`.
+  - Added `PT_LOAD` virtual-address overlap validation inside `Elf64Validator` after moving segments to non-overlapping 1 MiB higher-half windows (`0x80000000`–`0x80400000`).
+- **Live Bare-Metal PMM & 4-Level VMM (`kernel/j-core`):**
+  - Implemented `BareMetalPmm` (16 KiB bitmap covering 512 MiB, frame `0` protected, strict `USABLE`-only unlocking, double-free & zero-free rejection).
+  - Implemented `BareMetalVmm` (live `CR3` 4-level walk via HHDM, intermediate table allocation from PMM, safe refusal to overwrite existing present mappings, `invlpg`, `translate`, `unmapPage`, and `#PF` demand-page handler).
+- **Verification:** `mvn --batch-mode test` passes **40/40** JUnit 5 tests across 5 modules; `scripts/boot-smoke-test.ps1` passes all **14** COM1 markers on native Windows QEMU 11.2.0 + EDK2 OVMF + Limine `v12.12.0`.
+
 ### Added — Phase 5: Kernel Foundations (v0.2)
 - **J-AOT Expanded Backend (`compiler/javaos-aot`):**
   - Added stack-frame-based compilation supporting local variables (`iload*`, `istore*`, `iinc`), operand stack ops (`pop`, `dup`, `swap`), integer ALU & bitwise ops (`iadd`, `isub`, `imul`, `idiv`, `irem`, `ineg`, `iand`, `ior`, `ixor`, `ishl`, `ishr`, `iushr`), conditional branches/loops (`goto`, `ifeq..ifle`, `if_icmpeq..if_icmple`), `ireturn`, and multi-method static invocation (up to 6 `int` args).

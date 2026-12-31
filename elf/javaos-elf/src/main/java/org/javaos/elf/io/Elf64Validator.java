@@ -95,6 +95,10 @@ public final class Elf64Validator {
         long tableSize = (long) phEntSize * phNum;
         requireRangeWithinFile(phOff, tableSize, fileLength, "Program header table");
 
+        long[] loadStarts = new long[phNum];
+        long[] loadEnds = new long[phNum];
+        int loadCount = 0;
+
         for (int i = 0; i < phNum; i++) {
             int base = (int) (phOff + (long) i * phEntSize);
             int pType = buf.getInt(base);
@@ -126,6 +130,24 @@ public final class Elf64Validator {
                                     + ", p_align=0x" + Long.toHexString(pAlign));
                 }
                 requireRangeWithinFile(pOffset, pFileSz, fileLength, "PT_LOAD segment " + i);
+
+                if (pMemSz != 0L) {
+                    long start = pVaddr;
+                    long end = pVaddr + pMemSz;
+                    for (int j = 0; j < loadCount; j++) {
+                        if (Long.compareUnsigned(start, loadEnds[j]) < 0
+                                && Long.compareUnsigned(loadStarts[j], end) < 0) {
+                            throw new ElfValidationException(
+                                    "Overlapping PT_LOAD segments detected: segment " + i
+                                            + " [0x" + Long.toHexString(start) + ", 0x" + Long.toHexString(end)
+                                            + ") overlaps [0x" + Long.toHexString(loadStarts[j])
+                                            + ", 0x" + Long.toHexString(loadEnds[j]) + ")");
+                        }
+                    }
+                    loadStarts[loadCount] = start;
+                    loadEnds[loadCount] = end;
+                    loadCount++;
+                }
             }
         }
     }

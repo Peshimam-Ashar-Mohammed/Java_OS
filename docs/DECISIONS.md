@@ -111,3 +111,14 @@ This log documents major architectural choices for JavaOS, their context, reason
 - **Consequences:**
   - *Positive:* Simple, predictable codegen; verified live inside QEMU with `sumRange(1,10)=55`, `factorial(5)=120`, and `bitwiseCheck(0x0F,0x33)=0x0000003C`.
   - *Trade-off:* Higher instruction count and stack traffic than register-allocated code; acceptable until an optimizing IR is added.
+
+---
+
+## ADR-011: 1 MiB Higher-Half Segment Spacing and Validator Overlap Enforcement
+
+- **Status:** Accepted
+- **Context:** During Phase 6 bring-up, `.text` grew to `0x2be3` bytes (~11 KiB), overlapping `.rodata` (`0xFFFFFFFF80001000`) and `.limine_requests` (`0xFFFFFFFF80002000`), which prevented Limine from loading the kernel.
+- **Decision:** Space `.text`, `.rodata`, `.limine_requests`, `.data`, and `.bss` into separate 1 MiB virtual windows (`0xFFFFFFFF80000000`–`0xFFFFFFFF80400000`) and enforce a `PT_LOAD` virtual-range overlap check inside `Elf64Validator`.
+- **Consequences:**
+  - *Positive:* Eliminates silent segment collisions as kernel code grows; fails fast during ELF validation/tests.
+  - *Trade-off:* Virtual address space is sparse across 5 MiB; zero physical or file-size overhead.

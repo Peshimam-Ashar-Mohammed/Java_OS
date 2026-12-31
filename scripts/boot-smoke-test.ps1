@@ -46,17 +46,20 @@ if ([string]::IsNullOrWhiteSpace($content)) {
 }
 
 $expectedMarkers = @(
-    "JavaOS (J-Core) v0.2 - Phase 5 Foundations",
-    "[GDT]  64-bit GDT loaded (CS=0x08, DS/SS=0x10)",
-    "[IDT]  256-entry IDT loaded with exception handlers",
-    "[IDT] Caught #BP (vector 3) at RIP=",
-    "[IDT]  Resumed cleanly after #BP exception",
-    "[JAOT] sumRange(1,10) = 55, factorial(5) = 120, bitwise = 0x0000003C",
-    "[VMM] Active CR3 (PML4 phys) = 0x",
-    "[BOOT] Limine HHDM offset    = 0x",
-    "[PMM] Limine memmap entries  =",
-    "[PMM] Total usable memory    =",
-    "[HALT] Phase 5 kernel foundations verified. Halting CPU."
+    "JavaOS (J-Core) v0.3 - Phase 6 Exceptions & MM",
+    "[TSS]  TR=0x00000028 IST1=0xFFFFFFFF80404000",
+    "[IDT]  32 per-vector stubs + 256 gates loaded (#DF IST=1)",
+    "[EXC]  vec=3 err=0x0000000000000000 RIP=0x",
+    "[IDT]  Resumed cleanly after #BP",
+    "[JAOT] longOps = 0x0000000100000015",
+    "[PMM]  entries=",
+    "[PMM]  freeOk=0 doubleFree=-1 zeroFree=-1",
+    "[VMM]  CR3=0x",
+    "[VMM]  map=0 match=OK",
+    "[EXC]  vec=14 err=0x",
+    "CR2=0xFFFFFFFF90001000",
+    "[PF]   demandPage=OK",
+    "[HALT] Phase 6 exceptions, PMM & VMM verified. Halting CPU."
 )
 
 $missing = @()

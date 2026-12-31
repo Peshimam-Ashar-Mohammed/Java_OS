@@ -23,9 +23,9 @@
 
 **JavaOS** (codename **J-Core**) is a long-term systems-engineering project exploring the design and construction of an independently bootable `x86_64` operating system implemented primarily in **Java 21**.
 
-This repository is in **Phase 5: Kernel Foundations (`v0.2`)**. The pure-Java pipeline (`javac` → **J-AOT** → **J-ELF** → **J-Core ELF64** → **J-Tools Limine ESP**) builds cleanly with **39 passing JUnit 5 tests** across 5 Maven modules and boots in **native Windows QEMU 11.2.0 + EDK2 OVMF + Limine `v12.12.0`** verifying GDT, 256-entry IDT, live `#BP` exception handling, compiled Java loops/arithmetic/calls, `CR3`, Limine HHDM, and physical memory map inspection over COM1 serial.
+This repository has completed **Phase 6: CPU Exception Architecture and Bare-Metal Memory Management (`v0.3`)**. The pure-Java pipeline (`javac` → **J-AOT** → **J-ELF** → **J-Core** → **J-Tools Limine ESP**) passes **40/40 JUnit 5 tests** across 5 Maven modules and boots in **native Windows QEMU 11.2.0 + EDK2 OVMF + Limine `v12.12.0`** verifying: 64-bit TSS (`TR=0x28`, `IST1`), 32 normalized per-vector exception stubs, live `#BP` resume, 64-bit `long` execution, **live Limine-backed bitmap PMM**, **live 4-level VMM map/translate/unmap**, and a **live `#PF` demand-paging fault/retry**.
 
-> **Important:** JavaOS is still an early-stage kernel foundation. It does **not** yet have a bare-metal dynamic page-table mapper/heap, scheduler, JVM-X runtime, device drivers beyond COM1 serial, filesystem, or network stack. All capabilities below are labeled truthfully as `Planned`, `In Progress`, `Implemented`, or `Tested`.
+> **Important:** JavaOS is still a growing kernel foundation. It does **not** yet have a kernel heap/allocator for managed objects, **JVM-X**, preemptive scheduler/processes, device drivers beyond COM1 serial, filesystem, or networking. All capabilities below are labeled truthfully.
 
 ---
 
@@ -120,21 +120,22 @@ mvn help:effective-pom
 ```text
 BdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
 BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
-================================================
-  JavaOS (J-Core) v0.2 - Phase 5 Foundations    
-================================================
-[BOOT] Compiled with J-AOT from Java 21 bytecode
-[BOOT] Packaged with J-ELF (pure-Java ELF64)
-[GDT]  64-bit GDT loaded (CS=0x08, DS/SS=0x10)
-[IDT]  256-entry IDT loaded with exception handlers
-[IDT] Caught #BP (vector 3) at RIP=0xFFFFFFFF80000492
-[IDT]  Resumed cleanly after #BP exception
-[JAOT] sumRange(1,10) = 55, factorial(5) = 120, bitwise = 0x0000003C
-[VMM] Active CR3 (PML4 phys) = 0x000000000D990000
-[BOOT] Limine HHDM offset    = 0xFFFF800000000000
-[PMM] Limine memmap entries  = 36
-[PMM] Total usable memory    = 200 MiB
-[HALT] Phase 5 kernel foundations verified. Halting CPU.
+====================================================
+  JavaOS (J-Core) v0.3 - Phase 6 Exceptions & MM    
+====================================================
+[TSS]  TR=0x00000028 IST1=0xFFFFFFFF80404000
+[IDT]  32 per-vector stubs + 256 gates loaded (#DF IST=1)
+[EXC]  vec=3 err=0x0000000000000000 RIP=0xFFFFFFFF80000934
+[IDT]  Resumed cleanly after #BP
+[JAOT] longOps = 0x0000000100000015
+[PMM]  entries=36 usableFrames=50302 usableMiB=196
+[PMM]  f1=0x0000000000001000 f2=0x0000000000002000 realloc=0x0000000000001000
+[PMM]  freeOk=0 doubleFree=-1 zeroFree=-1
+[VMM]  CR3=0x000000000D990000 HHDM=0xFFFF800000000000
+[VMM]  map=0 match=OK
+[EXC]  vec=14 err=0x0000000000000002 RIP=0xFFFFFFFF80000EBB CR2=0xFFFFFFFF90001000
+[PF]   demandPage=OK
+[HALT] Phase 6 exceptions, PMM & VMM verified. Halting CPU.
 ```
 
 ---
@@ -290,11 +291,11 @@ Only `elf/javaos-elf`, `compiler/javaos-aot`, `memory/j-memory`, `kernel/j-core`
 | VS Code workspace config & PowerShell scripts | `Implemented` | Extensions, settings, tasks, `check-environment.ps1`, `build.ps1`, `test.ps1`, `clean.ps1` |
 | GitHub Actions CI (`java-ci.yml`) | `Implemented` | Builds and tests on `ubuntu-latest` with JDK 21 |
 | ELF64 model, writer, validator & image builder (`elf/javaos-elf`) | `Tested` | 21 JUnit 5 tests passing; symbols & relocations planned |
-| J-AOT compiler (`compiler/javaos-aot`) | `Tested` | 6 JUnit 5 tests passing; locals, ALU, loops, branches, static calls, GDT/IDT/Limine runtime |
-| J-Core (`kernel/j-core`) | `Tested` | 4 descriptor unit tests passing; GDT, IDT, `#BP` exception, and boot diagnostics verified in QEMU |
-| J-Memory (`memory/j-memory`) | `Tested` | 6 JUnit 5 tests passing; bitmap PMM & 4-level paging models (bare-metal mapper planned) |
+| J-AOT compiler (`compiler/javaos-aot`) | `Tested` | 7 JUnit 5 tests passing; `int`+`long`, memory intrinsics, multi-class calls, TSS/IST, 32 stubs, `.bss` |
+| J-Core (`kernel/j-core`) | `Tested` | 4 unit tests passing; live TSS/IST1, `#BP`, `#PF` demand paging, bare-metal PMM & VMM verified in QEMU |
+| J-Memory (`memory/j-memory`) | `Tested` | 6 JUnit 5 tests passing; host-tested PMM & 4-level paging models |
 | J-Tools ESP image builder (`tools/image-builder`) | `Tested` | 2 JUnit 5 tests passing; stages Limine v12.12.0 + `kernel.elf` |
-| Live QEMU + OVMF boot verification | `Tested` | All 11 COM1 markers verified on native Windows QEMU 11.2.0 via `scripts/boot-smoke-test.ps1` |
+| Live QEMU + OVMF boot verification | `Tested` | All 14 COM1 markers verified on native Windows QEMU 11.2.0 via `scripts/boot-smoke-test.ps1` |
 | J-Core GDT/TSS/IDT & diagnostics | `Planned` | Phase 5 |
 | Physical / virtual / heap memory | `Planned` | Phase 6 |
 | JVM-X runtime & garbage collector | `Planned` | Phase 7 |
@@ -357,7 +358,7 @@ Full objectives, tasks, dependencies, and acceptance criteria are tracked in [do
 - **Enforced constraints:** `maven-enforcer-plugin` fails builds running on JDK < 21 or Maven < 3.9.0.
 - **Compiler settings:** `--release 21`, UTF-8 source/reporting encoding, `-parameters` enabled.
 - **Test runner:** `maven-surefire-plugin` with `useModulePath=false` and JUnit Jupiter 5 managed via `junit-bom`.
-- **Current test count:** `39` unit tests passing (`21` in `elf/javaos-elf`, `6` in `compiler/javaos-aot`, `6` in `memory/j-memory`, `4` in `kernel/j-core`, `2` in `tools/image-builder`).
+- **Current test count:** `40` unit tests passing (`21` in `elf/javaos-elf`, `7` in `compiler/javaos-aot`, `6` in `memory/j-memory`, `4` in `kernel/j-core`, `2` in `tools/image-builder`).
 
 ---
 

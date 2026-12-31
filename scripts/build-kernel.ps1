@@ -34,12 +34,14 @@ try {
     $aotClasses = Join-Path $repoRoot "compiler\javaos-aot\target\classes"
     $imgClasses = Join-Path $repoRoot "tools\image-builder\target\classes"
     $entryClass = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\JCoreEntry.class"
+    $pmmClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\mem\BareMetalPmm.class"
+    $vmmClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\mem\BareMetalVmm.class"
     $limineEfi  = Join-Path $repoRoot "boot\limine\v12.12.0\limine-binary\BOOTX64.EFI"
     $buildDir   = Join-Path $repoRoot "build"
     $kernelElf  = Join-Path $buildDir "kernel.elf"
     $espDir     = Join-Path $buildDir "esp"
 
-    foreach ($required in @($elfClasses, $aotClasses, $imgClasses, $entryClass)) {
+    foreach ($required in @($elfClasses, $aotClasses, $imgClasses, $entryClass, $pmmClass, $vmmClass)) {
         if (-not (Test-Path -LiteralPath $required)) {
             throw "Required build output not found: $required. Run without -SkipMaven."
         }
@@ -51,7 +53,7 @@ try {
     New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
     Write-Host "[2/3] Running J-AOT compiler (Java bytecode -> x86_64 ELF64)..." -ForegroundColor Cyan
-    & java -cp "$elfClasses;$aotClasses" org.javaos.aot.JAotMain $entryClass "_start" $kernelElf
+    & java -cp "$elfClasses;$aotClasses" org.javaos.aot.JAotMain "org/javaos/kernel/JCoreEntry" "_start" $kernelElf $entryClass $pmmClass $vmmClass
     if ($LASTEXITCODE -ne 0) {
         throw "J-AOT compilation failed (exit code $LASTEXITCODE)"
     }

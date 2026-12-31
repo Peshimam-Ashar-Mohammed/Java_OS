@@ -40,6 +40,9 @@ jobs:
         run: |
           java -cp elf/javaos-elf/target/classes:compiler/javaos-aot/target/classes \
             org.javaos.aot.JAotMain \
-            kernel/j-core/target/classes/org/javaos/kernel/JCoreEntry.class \
+            org/javaos/kernel/JCoreEntry \
             _start \
-            build/kernel.elf
+            build/kernel.elf \
+            kernel/j-core/target/classes/org/javaos/kernel/JCoreEntry.class \
+            kernel/j-core/target/classes/org/javaos/kernel/mem/BareMetalPmm.class \
+            kernel/j-core/target/classes/org/javaos/kernel/mem/BareMetalVmm.class

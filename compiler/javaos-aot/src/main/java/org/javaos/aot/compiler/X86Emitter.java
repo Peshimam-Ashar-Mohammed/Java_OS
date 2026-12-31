@@ -230,6 +230,113 @@ public final class X86Emitter {
         emitInt64LE(value);
     }
 
+    /** {@code mov [rbp + disp32], rax} (64-bit store) */
+    public void storeLocalRax(int disp32) {
+        emitBytes(0x48, 0x89, 0x85);
+        emitInt32LE(disp32);
+    }
+
+    /** {@code mov rax, [rbp + disp32]} (64-bit load) */
+    public void loadLocalRax(int disp32) {
+        emitBytes(0x48, 0x8B, 0x85);
+        emitInt32LE(disp32);
+    }
+
+    /** Copies System V incoming 64-bit arg register index {@code 0..5} into local slot {@code [rbp+disp32]}. */
+    public void storeArg64ToLocal(int argIndex, int disp32) {
+        switch (argIndex) {
+            case 0 -> emitBytes(0x48, 0x89, 0xBD);  // rdi
+            case 1 -> emitBytes(0x48, 0x89, 0xB5);  // rsi
+            case 2 -> emitBytes(0x48, 0x89, 0x95);  // rdx
+            case 3 -> emitBytes(0x48, 0x89, 0x8D);  // rcx
+            case 4 -> emitBytes(0x4C, 0x89, 0x85);  // r8
+            case 5 -> emitBytes(0x4C, 0x89, 0x8D);  // r9
+            default -> throw new IllegalArgumentException("Supported arg index is 0..5, got " + argIndex);
+        }
+        emitInt32LE(disp32);
+    }
+
+    /** Moves 64-bit {@code rax} into System V outgoing arg register {@code 0..5}. */
+    public void movArg64FromRax(int argIndex) {
+        switch (argIndex) {
+            case 0 -> emitBytes(0x48, 0x89, 0xC7);  // mov rdi, rax
+            case 1 -> emitBytes(0x48, 0x89, 0xC6);  // mov rsi, rax
+            case 2 -> emitBytes(0x48, 0x89, 0xC2);  // mov rdx, rax
+            case 3 -> emitBytes(0x48, 0x89, 0xC1);  // mov rcx, rax
+            case 4 -> emitBytes(0x49, 0x89, 0xC0);  // mov r8, rax
+            case 5 -> emitBytes(0x49, 0x89, 0xC1);  // mov r9, rax
+            default -> throw new IllegalArgumentException("Supported arg index is 0..5, got " + argIndex);
+        }
+    }
+
+    // --- 64-bit Integer ALU (left in RAX, right in RCX, result in RAX) ---
+
+    public void addRaxRcx() {
+        emitBytes(0x48, 0x01, 0xC8);
+    }
+
+    public void subRaxRcx() {
+        emitBytes(0x48, 0x29, 0xC8);
+    }
+
+    public void imulRaxRcx() {
+        emitBytes(0x48, 0x0F, 0xAF, 0xC1);
+    }
+
+    public void idivRaxRcx() {
+        emitBytes(0x48, 0x99, 0x48, 0xF7, 0xF9); // cqo; idiv rcx
+    }
+
+    public void iremRaxRcx() {
+        emitBytes(0x48, 0x99, 0x48, 0xF7, 0xF9, 0x48, 0x89, 0xD0); // cqo; idiv rcx; mov rax, rdx
+    }
+
+    public void negRax() {
+        emitBytes(0x48, 0xF7, 0xD8);
+    }
+
+    public void andRaxRcx() {
+        emitBytes(0x48, 0x21, 0xC8);
+    }
+
+    public void orRaxRcx() {
+        emitBytes(0x48, 0x09, 0xC8);
+    }
+
+    public void xorRaxRcx() {
+        emitBytes(0x48, 0x31, 0xC8);
+    }
+
+    public void shlRaxCl() {
+        emitBytes(0x48, 0xD3, 0xE0);
+    }
+
+    public void sarRaxCl() {
+        emitBytes(0x48, 0xD3, 0xF8);
+    }
+
+    public void shrRaxCl() {
+        emitBytes(0x48, 0xD3, 0xE8);
+    }
+
+    /** Sign-extends 32-bit {@code eax} to 64-bit {@code rax} ({@code cdqe}). */
+    public void cdqe() {
+        emitBytes(0x48, 0x98);
+    }
+
+    /**
+     * Emits JVM {@code lcmp}: compares left ({@code rax}) and right ({@code rcx}) signed 64-bit,
+     * leaves {@code -1}, {@code 0}, or {@code +1} in {@code eax}.
+     */
+    public void emitLcmpRaxRcx() {
+        emitBytes(0x48, 0x39, 0xC8);             // cmp rax, rcx (3B)
+        emitBytes(0x0F, 0x9F, 0xC0);             // setg al (3B)
+        emitBytes(0x0F, 0x9C, 0xC1);             // setl cl (3B)
+        emitBytes(0x0F, 0xB6, 0xC0);             // movzx eax, al (3B)
+        emitBytes(0x0F, 0xB6, 0xC9);             // movzx ecx, cl (3B)
+        emitBytes(0x29, 0xC8);                   // sub eax, ecx (2B) -> +1 if >, 0 if ==, -1 if <
+    }
+
     /** {@code mov [rbp + disp32], eax} */
     public void storeLocalEax(int disp32) {
         emitBytes(0x89, 0x85);

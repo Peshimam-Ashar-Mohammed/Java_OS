@@ -21,8 +21,8 @@ Status values used across this document:
 | 2 | ELF64 Generation | `In Progress` | `elf/javaos-elf` (21 tests passing) |
 | 3 | J-AOT Compiler Prototype | `In Progress` | `compiler/javaos-aot` (locals, ALU, loops, branches, static calls — 6 tests) |
 | 4 | First Native Kernel Boot | `Tested` | `boot/`, `kernel/j-core`, `tools/image-builder`, `scripts/boot-smoke-test.ps1` |
-| 5 | Kernel Foundations | `In Progress` | `kernel/j-core` (GDT, IDT, `#BP`, diagnostics verified in QEMU; per-vector error-code stubs/TSS next) |
-| 6 | Memory Management | `In Progress` | `memory/j-memory` (PMM + 4-level paging models — 6 tests; bare-metal mapper/heap next) |
+| 5 | Kernel Foundations | `Tested` | `kernel/j-core` (GDT, TSS/IST1, 32 per-vector stubs, 256-gate IDT, `#BP` & `#PF` verified in QEMU) |
+| 6 | Memory Management | `In Progress` | `memory/j-memory` + live `BareMetalPmm` & `BareMetalVmm` verified in QEMU (heap/guard pages next) |
 | 7 | JVM-X Runtime | `Planned` | `runtime/`, `memory/` |
 | 8 | Scheduling and Processes | `Planned` | `scheduler/`, `kernel/`, `memory/` |
 | 9 | Hardware Drivers | `Planned` | `drivers/` |
@@ -112,7 +112,7 @@ Status values used across this document:
 
 ## Phase 5: Kernel Foundations
 
-**Status:** `In Progress`
+**Status:** `Tested`
 
 - **Objectives:** Establish core x86_64 CPU control structures and diagnostic infrastructure inside J-Core.
 - **Tasks:**

@@ -75,6 +75,14 @@ public record ClassFile(
             throw new IllegalArgumentException("Constant pool #" + index + " is not Integer: " + e);
         }
 
+        public long getLong(int index) {
+            Entry e = requireEntry(index);
+            if (e instanceof LongEntry l) {
+                return l.value();
+            }
+            throw new IllegalArgumentException("Constant pool #" + index + " is not Long: " + e);
+        }
+
         public MemberRef resolveMethodRef(int index) {
             Entry e = requireEntry(index);
             if (e instanceof MethodRef m) {
