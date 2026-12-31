@@ -2,6 +2,7 @@ package org.javaos.kernel.console;
 
 import org.javaos.kernel.cpu.Cpu;
 import org.javaos.kernel.driver.Keyboard;
+import org.javaos.kernel.driver.Mouse;
 import org.javaos.kernel.driver.SerialRx;
 import org.javaos.kernel.interrupt.AcpiMadt;
 import org.javaos.kernel.interrupt.ApicTimer;
@@ -354,6 +355,8 @@ public final class Shell {
         Console.printUInt64(Keyboard.irqCount());
         Console.print(" com1Rx=");
         Console.printUInt64(SerialRx.rxCount());
+        Console.print(" mouseIrq12=");
+        Console.printUInt64(Mouse.irqCount());
         Console.println("");
         Interrupts.exitCritical(flags);
     }

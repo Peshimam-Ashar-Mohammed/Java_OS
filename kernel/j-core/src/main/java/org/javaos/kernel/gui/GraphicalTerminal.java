@@ -21,6 +21,7 @@ public final class GraphicalTerminal {
     private static int cursorColumn;
     private static int currentLine;
     private static int viewTop;
+    private static int visible = 1;
 
     private GraphicalTerminal() { }
 
@@ -45,6 +46,7 @@ public final class GraphicalTerminal {
         cursorColumn = 0;
         currentLine = 0;
         viewTop = 0;
+        visible = 1;
 
         long base = UnsafeMemory.bssBase() + HISTORY_OFFSET;
         int i = 0;
@@ -94,7 +96,7 @@ public final class GraphicalTerminal {
         long cell = historyAddress(currentLine, cursorColumn);
         UnsafeMemory.writeByte(cell, ch);
         int visibleRow = visibleRow(currentLine);
-        if (visibleRow >= 0 && visibleRow < rows) {
+        if (visible == 1 && visibleRow >= 0 && visibleRow < rows) {
             paintCell(cursorColumn, visibleRow, ch, color);
         }
         cursorColumn = cursorColumn + 1;
@@ -129,6 +131,40 @@ public final class GraphicalTerminal {
     public static int currentLine() { return currentLine; }
     public static int columns() { return columns; }
     public static int rows() { return rows; }
+    public static int x() { return windowX; }
+    public static int y() { return windowY; }
+    public static int width() { return windowWidth; }
+    public static int height() { return windowHeight; }
+    public static int isVisible() { return visible; }
+
+    public static void setVisible(int shown) {
+        visible = shown != 0 ? 1 : 0;
+        if (visible == 1) { drawWindow(); repaint(); }
+    }
+
+    public static void moveTo(int x, int y) {
+        if (initialized == 0) return;
+        windowX = clamp(x, 0, Framebuffer.width() - windowWidth);
+        windowY = clamp(y, 42, Framebuffer.height() - windowHeight);
+        contentX = windowX + 14;
+        contentY = windowY + 48;
+        if (visible != 0) { drawWindow(); repaint(); }
+    }
+
+    public static void resize(int width, int height) {
+        if (initialized == 0) return;
+        windowWidth = clamp(width, 300, Framebuffer.width() - 16);
+        windowHeight = clamp(height, 150, Framebuffer.height() - 58);
+        columns = (windowWidth - 28) / CELL;
+        if (columns > MAX_COLUMNS) columns = MAX_COLUMNS;
+        rows = (windowHeight - 62) / LINE;
+        if (rows > 38) rows = 38;
+        contentX = windowX + 14;
+        contentY = windowY + 48;
+        if (visible != 0) { drawWindow(); repaint(); }
+    }
+
+    public static void redraw() { if (visible != 0) { drawWindow(); repaint(); } }
 
     public static void writeInt(int value, int color) {
         long number = value;
@@ -174,6 +210,12 @@ public final class GraphicalTerminal {
         return 'A' + digit - 10;
     }
 
+    private static int clamp(int value, int low, int high) {
+        if (value < low) return low;
+        if (value > high) return high;
+        return value;
+    }
+
     private static void newLine() {
         cursorColumn = 0;
         currentLine = (currentLine + 1) % HISTORY_LINES;
@@ -204,9 +246,13 @@ public final class GraphicalTerminal {
         Framebuffer.drawBorder(windowX, windowY, windowWidth, windowHeight, ZenTheme.PRIMARY);
         Framebuffer.fillRect(windowX + 1, windowY + 1, windowWidth - 2, 32, ZenTheme.DEEP);
         BitmapFont.drawText("TERMINAL  |  ZENJAVAOS", windowX + 16, windowY + 10, 1, ZenTheme.WHITE);
+        Framebuffer.fillRect(windowX + windowWidth - 78, windowY + 12, 7, 7, ZenTheme.ACCENT);
+        Framebuffer.fillRect(windowX + windowWidth - 50, windowY + 14, 8, 2, ZenTheme.MUTED);
+        Framebuffer.fillRect(windowX + windowWidth - 24, windowY + 12, 7, 7, ZenTheme.RED);
         Framebuffer.fillRect(contentX, contentY, columns * CELL, rows * LINE, ZenTheme.BACKGROUND);
         Framebuffer.drawBorder(contentX - 1, contentY - 1, columns * CELL + 2, rows * LINE + 2,
                 ZenTheme.ELEVATED);
+        Framebuffer.fillRect(windowX + windowWidth - 10, windowY + windowHeight - 10, 6, 6, ZenTheme.MUTED);
     }
 
     private static void repaint() {

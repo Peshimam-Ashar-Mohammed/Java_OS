@@ -4,8 +4,10 @@ import org.javaos.kernel.console.Console;
 import org.javaos.kernel.console.ShellTask;
 import org.javaos.kernel.cpu.Cpu;
 import org.javaos.kernel.driver.Keyboard;
+import org.javaos.kernel.driver.Mouse;
 import org.javaos.kernel.driver.SerialRx;
 import org.javaos.kernel.gui.DesktopGraphics;
+import org.javaos.kernel.gui.DesktopTask;
 import org.javaos.kernel.interrupt.AcpiMadt;
 import org.javaos.kernel.interrupt.ApicTimer;
 import org.javaos.kernel.interrupt.Interrupts;
@@ -102,9 +104,11 @@ public final class JCoreEntry {
         int destApicId = (int) LocalApic.apicId();
         int r1 = -1;
         int r4 = -1;
+        int r12 = -1;
         if (ioapicStatus == 0) {
             r1 = IoApic.routeGsi(AcpiMadt.irq1Gsi(), IoApic.KEYBOARD_VECTOR, AcpiMadt.irq1Flags(), destApicId);
             r4 = IoApic.routeGsi(AcpiMadt.irq4Gsi(), IoApic.SERIAL_COM1_VECTOR, AcpiMadt.irq4Flags(), destApicId);
+            r12 = IoApic.routeGsi(AcpiMadt.irq12Gsi(), IoApic.PS2_MOUSE_VECTOR, AcpiMadt.irq12Flags(), destApicId);
         }
         Serial.print("[IOAPIC] init=");
         Serial.printInt(ioapicStatus);
@@ -114,11 +118,14 @@ public final class JCoreEntry {
         Serial.printInt(r1);
         Serial.print(" routeIrq4=");
         Serial.printInt(r4);
+        Serial.print(" routeIrq12=");
+        Serial.printInt(r12);
         Serial.println("");
 
         // 5. PS/2 Keyboard (IRQ1 -> 33), COM1 RX (IRQ4 -> 36), Console
         int kbdInit = Keyboard.init();
         SerialRx.init();
+        int mouseInit = Mouse.init();
         Console.init();
         Serial.print("[KBD]  init=");
         Serial.printInt(kbdInit);
@@ -127,9 +134,14 @@ public final class JCoreEntry {
         Serial.print(" com1Vec=");
         Serial.printInt(IoApic.SERIAL_COM1_VECTOR);
         Serial.println("");
+        Serial.print("[MOUSE] init=");
+        Serial.printInt(mouseInit);
+        Serial.print(" vec=");
+        Serial.printInt(IoApic.PS2_MOUSE_VECTOR);
+        Serial.println("");
 
         // 5b. First real framebuffer output; text shell remains available on serial and PS/2.
-        DesktopGraphics.initAndRender();
+        int desktopInit = DesktopGraphics.initAndRender();
 
         // 6. Real IPC hub + Preemptive Scheduler + 3 live tasks (Producer, Consumer, Shell)
         Scheduler.init(1);
@@ -150,6 +162,14 @@ public final class JCoreEntry {
         Serial.print(" guard1=");
         Serial.printUInt64(BareMetalVmm.translate(0xFFFF_FFFF_A100_5000L));
         Serial.println("");
+        int id4 = -1;
+        if (mouseInit == 0 && desktopInit != 0) {
+            KernelTaskBody desktop = new DesktopTask(4);
+            id4 = TaskManager.createTask(desktop);
+        }
+        Serial.print("[DESK] task=");
+        Serial.printInt(id4);
+        Serial.println(" launcher=terminal,settings");
 
         // 7. Start periodic Local APIC timer (~8ms virtual tick) & enable preemptive scheduling
         int timerInit = ApicTimer.startPeriodic(500000);

@@ -23,6 +23,8 @@ import org.javaos.kernel.mem.UnsafeMemory;
  *   <li>{@code +0x38}: {@code irq4Flags}</li>
  *   <li>{@code +0x40}: {@code isoCount}</li>
  *   <li>{@code +0x48}: {@code acpiRevision}</li>
+ *   <li>{@code +0x50}: {@code irq12Gsi} (default 12)</li>
+ *   <li>{@code +0x58}: {@code irq12Flags}</li>
  * </ul>
  */
 public final class AcpiMadt {
@@ -57,6 +59,8 @@ public final class AcpiMadt {
         UnsafeMemory.writeLong(s + 0x38L, 0L);
         UnsafeMemory.writeLong(s + 0x40L, 0L);
         UnsafeMemory.writeLong(s + 0x48L, 0L);
+        UnsafeMemory.writeLong(s + 0x50L, 12L);
+        UnsafeMemory.writeLong(s + 0x58L, 0L);
         UnsafeMemory.writeLong(UnsafeMemory.bssBase() + MAP_CURSOR_OFFSET, 0L);
 
         long resp = LimineBoot.getRsdpResponse();
@@ -141,6 +145,9 @@ public final class AcpiMadt {
                     } else if (sourceIrq == 4) {
                         UnsafeMemory.writeLong(s + 0x30L, gsi);
                         UnsafeMemory.writeLong(s + 0x38L, flags);
+                    } else if (sourceIrq == 12) {
+                        UnsafeMemory.writeLong(s + 0x50L, gsi);
+                        UnsafeMemory.writeLong(s + 0x58L, flags);
                     }
                 }
                 isoCount = isoCount + 1L;
@@ -259,6 +266,14 @@ public final class AcpiMadt {
 
     public static int irq4Flags() {
         return (int) UnsafeMemory.readLong(UnsafeMemory.bssBase() + STATE_OFFSET + 0x38L);
+    }
+
+    public static long irq12Gsi() {
+        return UnsafeMemory.readLong(UnsafeMemory.bssBase() + STATE_OFFSET + 0x50L);
+    }
+
+    public static int irq12Flags() {
+        return (int) UnsafeMemory.readLong(UnsafeMemory.bssBase() + STATE_OFFSET + 0x58L);
     }
 
     public static long isoCount() {

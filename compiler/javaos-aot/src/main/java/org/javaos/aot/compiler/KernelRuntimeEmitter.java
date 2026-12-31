@@ -41,6 +41,7 @@ public final class KernelRuntimeEmitter {
     public static final int TIMER_IRQ_VECTOR = 32;
     public static final int KEYBOARD_IRQ_VECTOR = 33;
     public static final int SERIAL_COM1_IRQ_VECTOR = 36;
+    public static final int PS2_MOUSE_IRQ_VECTOR = 44;
     public static final int SPURIOUS_IRQ_VECTOR = 255;
 
     /** Virtual address of the dedicated demand-paging {@code #PF} self-test page. */
@@ -372,17 +373,27 @@ public final class KernelRuntimeEmitter {
             long unexpectedStubVaddr,
             long spuriousStubVaddr,
             int writeGateHelperOffset) {
-        emitLoadIdtRoutine(
-                emitter,
-                dataVaddr,
-                textVaddr,
-                stubOffsets,
-                timerStubVaddr,
-                unexpectedStubVaddr,
-                unexpectedStubVaddr,
-                unexpectedStubVaddr,
-                spuriousStubVaddr,
-                writeGateHelperOffset);
+
+        emitLoadIdtRoutine(emitter, dataVaddr, textVaddr, stubOffsets, timerStubVaddr,
+                unexpectedStubVaddr, unexpectedStubVaddr, 0L, unexpectedStubVaddr,
+                spuriousStubVaddr, writeGateHelperOffset);
+    }
+
+    /** Emits a dedicated IRQ12 vector when a PS/2 mouse callback is present. */
+    public static void emitLoadIdtRoutine(
+            X86Emitter emitter,
+            long dataVaddr,
+            long textVaddr,
+            int[] stubOffsets,
+            long timerStubVaddr,
+            long keyboardStubVaddr,
+            long serialStubVaddr,
+            long unexpectedStubVaddr,
+            long spuriousStubVaddr,
+            int writeGateHelperOffset) {
+        emitLoadIdtRoutine(emitter, dataVaddr, textVaddr, stubOffsets, timerStubVaddr,
+                keyboardStubVaddr, serialStubVaddr, 0L, unexpectedStubVaddr,
+                spuriousStubVaddr, writeGateHelperOffset);
     }
 
     /**
@@ -398,6 +409,7 @@ public final class KernelRuntimeEmitter {
             long timerStubVaddr,
             long keyboardStubVaddr,
             long serialStubVaddr,
+            long mouseStubVaddr,
             long unexpectedStubVaddr,
             long spuriousStubVaddr,
             int writeGateHelperOffset) {
@@ -424,6 +436,7 @@ public final class KernelRuntimeEmitter {
         emitter.emitBytes(0xB9, 223, 0, 0, 0);           // mov ecx, 223
         int loopIrq = emitter.position();
         emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
+
         emitter.emitBytes(0x48, 0x83, 0xC7, 16);         // add rdi, 16
         emitter.emitBytes(0xFF, 0xC9);                   // dec ecx
         int relIrq = loopIrq - (emitter.position() + 2);
@@ -434,6 +447,13 @@ public final class KernelRuntimeEmitter {
         emitter.movRaxImm64(timerStubVaddr);
         emitter.emitBytes(0xB2, 0x00);
         emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
+
+        if (mouseStubVaddr != 0L) {
+            emitter.movRdiImm64(idtVaddr + (long) PS2_MOUSE_IRQ_VECTOR * 16L);
+            emitter.movRaxImm64(mouseStubVaddr);
+            emitter.emitBytes(0xB2, 0x00);
+            emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
+        }
 
         // Vector 33 (0x21): PS/2 Keyboard IRQ1 via IOAPIC
         emitter.movRdiImm64(idtVaddr + (long) KEYBOARD_IRQ_VECTOR * 16L);

@@ -42,6 +42,7 @@ public final class Keyboard {
     private static final long BASE_OFF = 0x6100L;
     private static final long BUF_OFF = BASE_OFF + 0x40L;
     private static final int BUF_SIZE = 256;
+    private static final long SHELL_INPUT_ENABLED_OFF = BASE_OFF + 0x150L;
 
     private Keyboard() {
     }
@@ -57,6 +58,7 @@ public final class Keyboard {
         UnsafeMemory.writeLong(s + 0x28L, 0L);  // extPrefix
         UnsafeMemory.writeLong(s + 0x30L, 0L);  // irqCount
         UnsafeMemory.writeLong(s + 0x38L, -1L); // waiterTaskId
+        UnsafeMemory.writeLong(UnsafeMemory.bssBase() + SHELL_INPUT_ENABLED_OFF, 1L);
 
         // Flush any stale output bytes
         flushOutputBuffer();
@@ -149,7 +151,9 @@ public final class Keyboard {
             if (ctrl != 0 && ch >= 'a' && ch <= 'z') {
                 ch = ch - 'a' + 1; // Ctrl+A..Z control codes (e.g. Ctrl+L = 0x0C)
             }
-            pushByte(ch);
+            if (UnsafeMemory.readLong(UnsafeMemory.bssBase() + SHELL_INPUT_ENABLED_OFF) != 0L) {
+                pushByte(ch);
+            }
         }
     }
 
@@ -217,6 +221,11 @@ public final class Keyboard {
 
     public static long irqCount() {
         return UnsafeMemory.readLong(UnsafeMemory.bssBase() + BASE_OFF + 0x30L);
+    }
+
+    /** Enables or pauses PS/2 delivery to the shell when another desktop window has focus. */
+    public static void setShellInputEnabled(int enabled) {
+        UnsafeMemory.writeLong(UnsafeMemory.bssBase() + SHELL_INPUT_ENABLED_OFF, enabled != 0 ? 1L : 0L);
     }
 
     /** Pure-Java US-QWERTY Set 1 scancode decoder (host-testable with JUnit). */

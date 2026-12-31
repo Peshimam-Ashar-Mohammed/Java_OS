@@ -1,64 +1,47 @@
 # ZenJavaOS product roadmap
 
-ZenJavaOS aims to be a fast, calm, lightweight everyday desktop operating system: ad-free, user-controlled, and free of forced AI features and unnecessary background services. The Java-first independent-kernel architecture stays central, while practical user value sets the order of work. Current implementation and evidence are in [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md).
+ZenJavaOS is a Java-first independent x86-64 OS aimed at a calm, fast, lightweight everyday desktop. Prioritize capabilities that make real user workflows possible; avoid advertising, forced AI, telemetry, intrusive recommendations, and unnecessary resident services.
 
-## Current foundation
+## Current state
 
-| Area | State | Evidence and limits |
+| Area | Status | Evidence and limits |
 | --- | --- | --- |
-| J-ELF and J-AOT | Implemented; host tested | Constrained class-file/bytecode and ELF pipeline, not a general Java compiler. |
-| UEFI/Limine and J-Core | Implemented; QEMU verified | Fresh UEFI boot and validated kernel/ESP staging. |
-| Memory, JVM-X, tasks, IPC | Foundations implemented; partly host tested | No complete JVM, process isolation, or full memory protection. |
-| Serial J-Shell | Implemented; QEMU smoke tested | Existing commands and shared PS/2/COM1 shell input path work. |
-| Graphical terminal | v0.2 implemented; QEMU verified | Purple RGB32 frame, bitmap font, mirrored J-Shell output, shared keyboard input. No mouse or window actions. |
-| Storage, filesystem, applications, networking | Not implemented | No persistent user data, app loader, network stack, or browser. |
+| Boot and J-Core | QEMU verified | UEFI/Limine ELF64 boot and serial diagnostics. |
+| J-AOT/J-ELF | Host tested | Constrained Java bytecode and ELF pipeline. |
+| Serial J-Shell | QEMU verified | Existing commands, PS/2 keyboard, COM1 input/output. |
+| Graphical desktop | Integrated; partial QEMU verified | Framebuffer, terminal, Apps menu, Settings, mouse IRQ12 init, GUI task. Mouse-driven UI behavior remains unverified end-to-end. |
+| Files, applications, network | Not implemented | No persistent filesystem, user app lifecycle, networking, or browser. |
 
-## Milestones
+## Next milestones
 
-### 1. Persistent storage and files — next practical system milestone
+### 1. Verify and finish graphical interaction
 
-- Define a small block-device API and PCI discovery for QEMU VirtIO block.
-- Implement bounded sector reads/writes with useful errors, then verify the queue in QEMU.
-- Add a small persistent filesystem with directories, files, metadata, and safe path handling.
-- Add shell commands to list, read, create, write, and delete files.
-- Acceptance: create and read a file, reboot without replacing the data disk, and verify persistence.
+- Confirm QEMU mouse packets reach the UI task and visibly move the pointer.
+- Test launcher clicks, Settings open/close, focus handoff, terminal restore, drag, resize, maximize/restore, and bounds.
+- Add host tests for packet decoding, pointer clamping, and hit-testing; add QEMU assertions where monitor injection is reliable.
+- Add terminal scroll navigation and selection only after input focus is reliable.
 
-### 2. Mouse input and useful graphical actions
+### 2. Persistent files
 
-- Add PS/2 auxiliary-device initialization and IRQ12 routing only after the device path is validated in QEMU.
-- Route actual pointer/button events through a bounded UI event path.
-- Use pointer actions for real terminal or desktop operations; do not add decorative click targets.
-- Acceptance: QEMU reports device initialization and a testable pointer action reaches the intended UI surface without breaking PS/2 keyboard or serial shell input.
+- Add a bounded VirtIO block interface and QEMU sector read/write verification.
+- Add a small filesystem with safe path parsing and real create/list/read/write/delete operations.
+- Then add a Files application backed by those operations; do not show placeholder files.
 
-### 3. Application boundary
+### 3. User applications
 
-- Document a syscall ABI and user/kernel transition before calling kernel tasks processes.
-- Define application metadata and J-AOT-compatible loading with separate address spaces and explicit permissions.
-- Add lifecycle and failure handling.
-- Acceptance: run and terminate a minimal user application without kernel memory access, and verify isolation with negative tests.
+- Define a syscall ABI, isolation boundary, application metadata, and J-AOT-compatible loader.
+- Add lifecycle, error handling, and integrity-checked user-controlled install/update/remove.
+- Only list applications with real launch/close behavior.
 
-### 4. Useful devices and networking
+### 4. Networking and browser feasibility
 
-- Add only device interfaces needed by tested drivers.
-- Start with a QEMU virtual network device after process and memory boundaries are in place.
-- Treat Wi-Fi as a separate hardware and firmware compatibility effort.
-- Acceptance: verified network configuration and data transfer in QEMU, with clear connection state and errors.
+- Add a QEMU virtual NIC, then a small verified network configuration and transfer path.
+- Treat Wi-Fi as a separate hardware/firmware project.
+- Evaluate browser support only after graphics, TLS, storage, networking, and app runtime are measurable.
 
-### 5. Minimal everyday desktop
+## Cross-cutting
 
-- Build the desktop shell around working terminal, file management, settings, and application lifecycle.
-- Provide user-controlled install, update, and remove through a small package format with integrity checks.
-- Keep defaults quiet: no advertising, forced AI, telemetry, intrusive recommendations, or unnecessary resident services.
-- Acceptance: boot to a usable desktop, manage files, configure the system, and install/run/remove a real application.
-
-### 6. Browser path
-
-- Evaluate browser compatibility against the Java runtime, graphics, networking, TLS, and web-platform requirements.
-- Do not claim browser support until real sites work and the resource cost is measured.
-
-## Cross-cutting requirements
-
-- Keep tests appropriate to unit, binary, integration, and QEMU behavior.
-- Review parsing, disk metadata, user/kernel boundaries, package integrity, and network input.
-- Measure boot time, idle memory/CPU, context switches, storage, and rendering before making performance claims.
-- Keep artifacts reproducible and document unverified hardware and tool dependencies.
+- Keep hardware IRQ handlers bounded: decode/enqueue/wake only; render and route UI actions in task context.
+- Test each feature at host, binary, and QEMU levels appropriate to its behavior.
+- Keep the serial shell and fallback available when framebuffer or input initialization fails.
+- Measure idle resource use, rendering cost, boot time, and storage behavior before performance claims.

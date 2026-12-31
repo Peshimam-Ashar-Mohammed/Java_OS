@@ -8,7 +8,8 @@ import org.javaos.kernel.mem.UnsafeMemory;
  *
  * <p>Uses the physical address discovered from ACPI MADT ({@link AcpiMadt}), maps its 4 KiB
  * register page uncacheable at {@link #IOAPIC_VIRT_BASE}, masks all redirection entries, and
- * programs explicit hardware IRQ routes (PS/2 Keyboard IRQ1 -> vector 33, COM1 Serial IRQ4 -> vector 36).</p>
+ * programs explicit hardware IRQ routes (PS/2 keyboard IRQ1 -> vector 33, COM1 IRQ4 -> vector 36,
+ * PS/2 auxiliary IRQ12 -> vector 44).</p>
  */
 public final class IoApic {
 
@@ -28,6 +29,7 @@ public final class IoApic {
 
     public static final int KEYBOARD_VECTOR = 33;
     public static final int SERIAL_COM1_VECTOR = 36;
+    public static final int PS2_MOUSE_VECTOR = 44;
 
     private IoApic() {
     }

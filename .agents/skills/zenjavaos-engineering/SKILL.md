@@ -13,6 +13,7 @@ Use this skill for implementation or verification work in this repository. Read 
 - Preserve Java 21, J-AOT/J-ELF, J-Core, JVM-X, and J-Memory. No Linux guest or embedded JVM. Keep any necessary assembly at the CPU boundary and explain why it is needed.
 - Distinguish host-side model tests from binary validation and QEMU runtime evidence. State which layer was actually verified.
 - Prefer a small, integrated increment with tests and user-facing run instructions over scaffolding disconnected modules.
+- Keep IRQ callbacks bounded to packet decoding, queueing, acknowledgement, and wakeup. Route desktop events and render in task context; document and verify the actual QEMU input device path.
 
 ## Repository workflow
 

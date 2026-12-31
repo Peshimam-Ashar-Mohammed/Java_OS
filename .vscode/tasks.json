@@ -11,7 +11,7 @@
             "problemMatcher": []
         },
         {
-            "label": "ZenJavaOS: Run",
+            "label": "ZenJavaOS: Run Desktop",
             "type": "shell",
             "command": "powershell",
             "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\run-qemu.ps1"],
@@ -21,7 +21,7 @@
             "problemMatcher": []
         },
         {
-            "label": "ZenJavaOS: Run Interactive",
+            "label": "ZenJavaOS: Run Interactive Serial",
             "type": "shell",
             "command": "powershell",
             "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\run-qemu.ps1", "-Headless", "-InteractiveSerial"],
@@ -76,7 +76,7 @@
             "problemMatcher": []
         },
         {
-            "label": "ZenJavaOS: Boot Smoke Test",
+            "label": "ZenJavaOS: Smoke Test",
             "type": "shell",
             "command": "powershell",
             "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\boot-smoke-test.ps1"],

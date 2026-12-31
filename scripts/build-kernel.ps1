@@ -45,6 +45,7 @@ try {
     $ioapicClass = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\IoApic.class"
     $kbdClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\driver\Keyboard.class"
     $srxClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\driver\SerialRx.class"
+    $mouseClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\driver\Mouse.class"
     $wqClass     = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\WaitQueue.class"
     $mtxClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\KernelMutex.class"
     $semClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\KernelSemaphore.class"
@@ -60,6 +61,8 @@ try {
     $frameClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\gui\Framebuffer.class"
     $fontClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\gui\BitmapFont.class"
     $termClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\gui\GraphicalTerminal.class"
+    $wmClass     = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\gui\WindowManager.class"
+    $deskTaskCls = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\gui\DesktopTask.class"
     $bodyClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\KernelTaskBody.class"
     $taskMgrCls  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\TaskManager.class"
     $schedClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\Scheduler.class"
@@ -71,9 +74,9 @@ try {
     $kernelClasses = @(
         $entryClass, $pmmClass, $vmmClass, $heapClass,
         $irqClass, $apicClass, $timerClass, $acpiClass, $ioapicClass,
-        $kbdClass, $srxClass,
+        $kbdClass, $srxClass, $mouseClass,
         $wqClass, $mtxClass, $semClass, $chanClass, $hubClass, $prodClass, $consClass,
-        $conClass, $shellClass, $shTaskClass, $gfxClass, $themeClass, $frameClass, $fontClass, $termClass,
+        $conClass, $shellClass, $shTaskClass, $gfxClass, $themeClass, $frameClass, $fontClass, $termClass, $wmClass, $deskTaskCls,
         $bodyClass, $taskMgrCls, $schedClass
     )
     foreach ($required in @($elfClasses, $jvmxClasses, $aotClasses, $imgClasses) + $kernelClasses) {

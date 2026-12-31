@@ -62,6 +62,8 @@ public final class JAotCompiler {
             "org/javaos/kernel/driver/Keyboard.onIrq()V";
     private static final String SERIAL_IRQ_CALLBACK_KEY =
             "org/javaos/kernel/driver/SerialRx.onRxIrq()V";
+    private static final String MOUSE_IRQ_CALLBACK_KEY =
+            "org/javaos/kernel/driver/Mouse.onIrq()V";
     private static final String UNEXPECTED_IRQ_CALLBACK_KEY =
             "org/javaos/kernel/interrupt/Interrupts.onUnexpectedIrq()V";
     private static final String SPURIOUS_IRQ_CALLBACK_KEY =
@@ -137,6 +139,9 @@ public final class JAotCompiler {
         boolean hasSerialRxCallback = classFiles.stream().anyMatch(cf ->
                 cf.thisClassName().equals("org/javaos/kernel/driver/SerialRx")
                         && cf.findMethod("onRxIrq", "()V").isPresent());
+        boolean hasMouseCallback = classFiles.stream().anyMatch(cf ->
+                cf.thisClassName().equals("org/javaos/kernel/driver/Mouse")
+                        && cf.findMethod("onIrq", "()V").isPresent());
         boolean hasUnexpectedIrqCallback = classFiles.stream().anyMatch(cf ->
                 cf.thisClassName().equals("org/javaos/kernel/interrupt/Interrupts")
                         && cf.findMethod("onUnexpectedIrq", "()V").isPresent());
@@ -215,6 +220,8 @@ public final class JAotCompiler {
                 emitter, namedCallFixups, hasKeyboardCallback ? KEYBOARD_IRQ_CALLBACK_KEY : null);
         int serialStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
                 emitter, namedCallFixups, hasSerialRxCallback ? SERIAL_IRQ_CALLBACK_KEY : null);
+        int mouseStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
+                emitter, namedCallFixups, hasMouseCallback ? MOUSE_IRQ_CALLBACK_KEY : null);
         int unexpectedStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
                 emitter, namedCallFixups, hasUnexpectedIrqCallback ? UNEXPECTED_IRQ_CALLBACK_KEY : null);
         int spuriousStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
@@ -233,6 +240,7 @@ public final class JAotCompiler {
                 KERNEL_TEXT_VADDR + timerStubOff,
                 KERNEL_TEXT_VADDR + keyboardStubOff,
                 KERNEL_TEXT_VADDR + serialStubOff,
+                hasMouseCallback ? KERNEL_TEXT_VADDR + mouseStubOff : 0L,
                 KERNEL_TEXT_VADDR + unexpectedStubOff,
                 KERNEL_TEXT_VADDR + spuriousStubOff,
                 writeGateOff);
