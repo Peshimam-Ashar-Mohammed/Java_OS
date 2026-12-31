@@ -1,6 +1,6 @@
 # Java Runtime Strategy
 
-**Status:** `Planned` (Design Specification — neither J-AOT nor JVM-X is implemented yet)
+**Status:** `Planned` (Design Specification â€” neither J-AOT nor JVM-X is implemented yet)
 
 JavaOS separates **ahead-of-time kernel compilation** from **in-OS managed execution**. This avoids circular bootstrap dependencies and keeps early kernel code minimal and predictable.
 

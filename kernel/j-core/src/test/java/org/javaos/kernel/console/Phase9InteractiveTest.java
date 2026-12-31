@@ -33,11 +33,13 @@ class Phase9InteractiveTest {
         assertEquals(Shell.CMD_TASKS, parse("tasks"));
         assertEquals(Shell.CMD_PS, parse("ps"));
         assertEquals(Shell.CMD_MEM, parse("mem"));
+        assertEquals(Shell.CMD_HEAP, parse("heap"));
         assertEquals(Shell.CMD_UPTIME, parse("uptime"));
         assertEquals(Shell.CMD_ECHO, parse("echo hello world"));
         assertEquals(Shell.CMD_IPC, parse("ipc"));
         assertEquals(Shell.CMD_REBOOT, parse("reboot"));
         assertEquals(Shell.CMD_SHUTDOWN, parse("shutdown"));
+        assertEquals(Shell.CMD_VERSION, parse("version"));
         assertEquals(Shell.CMD_UNKNOWN, parse("bogus"));
     }
 

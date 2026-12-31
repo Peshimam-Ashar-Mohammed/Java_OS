@@ -1,6 +1,6 @@
 # Memory Management Design
 
-**Status:** `Planned` (Phase 6 — no memory management code exists yet)
+**Status:** `Planned` (Phase 6 â€” no memory management code exists yet)
 
 This document outlines the planned memory architecture for J-Core on x86_64 hardware.
 
@@ -23,7 +23,7 @@ flowchart TB
     JVMX["JVM-X Managed Heap & GC (Phase 7)"]
     HEAP["Kernel Heap Allocator (Phase 6)"]
     VMM["Virtual Memory Manager / 4-Level Paging (Phase 6)"]
-    PMM["Physical Frame Allocator — 4 KiB Frames (Phase 6)"]
+    PMM["Physical Frame Allocator â€” 4 KiB Frames (Phase 6)"]
     MAP["Limine Physical Memory Map (Phase 4)"]
 
     MAP --> PMM
@@ -42,7 +42,7 @@ flowchart TB
 - Must detect and fail on double-free or out-of-range frame releases.
 
 ### Virtual Memory Manager (VMM)
-- Targets x86_64 4-level paging (`PML4` → `PDPT` → `PD` → `PT`).
+- Targets x86_64 4-level paging (`PML4` â†’ `PDPT` â†’ `PD` â†’ `PT`).
 - Leverages Limine's Higher-Half Direct Map (HHDM) for safe kernel access to page-table frames and physical structures.
 - Enforces page permissions (`R/W`, `NX` no-execute where supported, `U/S` user/supervisor).
 - Places unmapped **guard pages** around kernel and task stacks to catch overflows via page faults instead of silent corruption.

@@ -1,6 +1,6 @@
 # Kernel (`kernel/`)
 
-**Status:** `Tested` (Phase 7 verified live in native Windows QEMU 11.2.0: TSS/IST1, 32 stubs, `#BP`/`#PF`, PMM, 4-level VMM, J-Heap, `int[]` arrays, `Counter`/`DoubleCounter` polymorphic objects)
+**Status:** `Implemented; runtime verification is historical and could not be repeated in this workspace.** J-Core source includes CPU setup, memory, interrupts, tasks, IPC, and serial shell.
 
 This directory contains **J-Core**, the independent x86_64 native operating system kernel for JavaOS.
 

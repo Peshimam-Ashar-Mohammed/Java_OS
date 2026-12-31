@@ -41,6 +41,8 @@ public final class Shell {
     public static final int CMD_IPC = 9;
     public static final int CMD_REBOOT = 10;
     public static final int CMD_SHUTDOWN = 11;
+    public static final int CMD_HEAP = 12;
+    public static final int CMD_VERSION = 13;
 
     private Shell() {
     }
@@ -81,6 +83,14 @@ public final class Shell {
         }
         if (cmd == CMD_MEM) {
             cmdMem();
+            return 0;
+        }
+        if (cmd == CMD_HEAP) {
+            cmdHeap();
+            return 0;
+        }
+        if (cmd == CMD_VERSION) {
+            cmdVersion();
             return 0;
         }
         if (cmd == CMD_UPTIME) {
@@ -129,6 +139,7 @@ public final class Shell {
             if (match3(buf, start, 'm', 'e', 'm')) return CMD_MEM;
             if (match3(buf, start, 'i', 'p', 'c')) return CMD_IPC;
         }
+        if (len == 4 && match4(buf, start, 'h', 'e', 'a', 'p')) return CMD_HEAP;
         if (len == 4) {
             if (match4(buf, start, 'h', 'e', 'l', 'p')) return CMD_HELP;
             if (match4(buf, start, 'i', 'n', 'f', 'o')) return CMD_INFO;
@@ -142,6 +153,7 @@ public final class Shell {
             if (match4(buf, start, 'u', 'p', 't', 'i') && match2(buf, start + 4, 'm', 'e')) return CMD_UPTIME;
             if (match4(buf, start, 'r', 'e', 'b', 'o') && match2(buf, start + 4, 'o', 't')) return CMD_REBOOT;
         }
+        if (len == 7 && match4(buf, start, 'v', 'e', 'r', 's') && match3(buf, start + 4, 'i', 'o', 'n')) return CMD_VERSION;
         if (len == 8) {
             if (match4(buf, start, 's', 'h', 'u', 't') && match4(buf, start + 4, 'd', 'o', 'w', 'n')) return CMD_SHUTDOWN;
         }
@@ -156,9 +168,11 @@ public final class Shell {
         Console.println("  tasks     List live kernel tasks");
         Console.println("  ps        Show detailed task table");
         Console.println("  mem       Show live PMM and J-Heap statistics");
+        Console.println("  heap      Show live J-Heap statistics");
         Console.println("  uptime    Show live timer ticks and scheduler counters");
         Console.println("  echo      Echo arguments");
         Console.println("  ipc       Show live IPC channel, mutex, and IRQ stats");
+        Console.println("  version   Show JavaOS version and architecture");
         Console.println("  reboot    Reset system via PS/2 controller");
         Console.println("  shutdown  Stop scheduler and power off QEMU");
     }
@@ -256,6 +270,28 @@ public final class Shell {
         Serial.printUInt64(JHeap.slabHits());
         Serial.println("");
         Interrupts.exitCritical(flags);
+    }
+
+    private static void cmdHeap() {
+        long flags = Interrupts.enterCritical();
+        Serial.print("HEAP:  total=");
+        Serial.printUInt64(JHeap.totalBytes());
+        Serial.print("B used=");
+        Serial.printUInt64(JHeap.usedBytes());
+        Serial.print("B free=");
+        Serial.printUInt64(JHeap.freeBytes());
+        Serial.print("B allocs=");
+        Serial.printUInt64(JHeap.allocCount());
+        Serial.print(" frees=");
+        Serial.printUInt64(JHeap.freeCount());
+        Serial.print(" slabs=");
+        Serial.printUInt64(JHeap.slabHits());
+        Serial.println("");
+        Interrupts.exitCritical(flags);
+    }
+
+    private static void cmdVersion() {
+        Console.println("JavaOS v0.6 (J-Core, x86_64, Java 21 AOT)");
     }
 
     private static void cmdUptime() {

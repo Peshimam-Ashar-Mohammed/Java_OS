@@ -1,6 +1,6 @@
 # Memory Management (`memory/`)
 
-**Status:** `In Progress` (Host-tested `j-memory` models + live bare-metal `BareMetalPmm` & `BareMetalVmm` verified in QEMU 11.2.0; kernel heap next)
+**Status:** `In Progress.** J-Memory host models and J-Core allocator/paging foundations are present. Fresh QEMU verification was unavailable in this workspace.
 
 This directory contains **J-Memory**, the physical and virtual memory management subsystem for JavaOS.
 

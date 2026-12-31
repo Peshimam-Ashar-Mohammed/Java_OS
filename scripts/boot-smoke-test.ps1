@@ -32,14 +32,28 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-$nativeQemu = "C:\Program Files\qemu\qemu-system-x86_64.exe"
-$ovmfCode   = "C:\Program Files\qemu\share\edk2-x86_64-code.fd"
-if (-not (Test-Path -LiteralPath $nativeQemu) -or -not (Test-Path -LiteralPath $ovmfCode)) {
-    throw "Native Windows QEMU or OVMF not found."
+$qemuCmd = Get-Command "qemu-system-x86_64" -ErrorAction SilentlyContinue
+$nativeQemu = if ($qemuCmd) {
+    $qemuCmd.Source
+} elseif (Test-Path "C:\Program Files\qemu\qemu-system-x86_64.exe") {
+    "C:\Program Files\qemu\qemu-system-x86_64.exe"
+} elseif (Test-Path "$env:LOCALAPPDATA\Programs\qemu\qemu-system-x86_64.exe") {
+    "$env:LOCALAPPDATA\Programs\qemu\qemu-system-x86_64.exe"
+} else {
+    $null
 }
+if (-not $nativeQemu) { throw "Native Windows QEMU not found. Install QEMU or add qemu-system-x86_64.exe to PATH." }
+$qemuDir = Split-Path -Parent $nativeQemu
+$ovmfCandidates = @(
+    (Join-Path $qemuDir "share\edk2-x86_64-code.fd"),
+    (Join-Path $qemuDir "share\OVMF_CODE.fd"),
+    (Join-Path $repoRoot "boot\ovmf\edk2-x86_64-code.fd"),
+    (Join-Path $repoRoot "boot\ovmf\OVMF_CODE.fd")
+)
+$ovmfCode = $ovmfCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $ovmfCode) { throw "OVMF UEFI firmware not found beside QEMU or under boot\ovmf\." }
 
-$tmpEsp = Join-Path $env:TEMP "javaos_esp"
-if (Test-Path -LiteralPath $tmpEsp) { Remove-Item -Recurse -Force -LiteralPath $tmpEsp }
+$tmpEsp = Join-Path $env:TEMP ("zenjavaos_smoke_esp_" + [guid]::NewGuid().ToString("N"))
 Copy-Item -Recurse -LiteralPath $espDir -Destination $tmpEsp
 
 if (Test-Path -LiteralPath $logFile) { Remove-Item -Force -LiteralPath $logFile }
@@ -110,7 +124,9 @@ try {
     Send-QemuText "tasks"
     Send-QemuText "ps"
     Send-QemuText "mem"
+    Send-QemuText "heap"
     Send-QemuText "uptime"
+    Send-QemuText "version"
     Send-QemuText "echo javaos"
     Send-QemuText "ipc"
     # Test backspace line editing: type "ecxo<bs><bs>ho ok" -> "echo ok"
@@ -154,6 +170,7 @@ $expectedMarkers = @(
     "IOAPIC phys=0x00000000FEC00000",
     "PMM:",
     "HEAP:",
+    "JavaOS v0.6 (J-Core, x86_64, Java 21 AOT)",
     "UPTIME: ticks=",
     "javaos",
     "IPC:   sent=",

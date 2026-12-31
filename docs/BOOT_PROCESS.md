@@ -1,6 +1,6 @@
 # Boot Process
 
-**Status:** `Planned` (Design Specification — no bootable image or kernel exists yet)
+**Status:** `Planned` (Design Specification â€” no bootable image or kernel exists yet)
 
 This document describes the planned boot sequence from power-on to J-Core initialization on x86_64 hardware and under QEMU/OVMF.
 
@@ -49,7 +49,7 @@ sequenceDiagram
 - Initializes COM1 UART serial logging for deterministic boot diagnostics.
 - Confirms successful handoff and enters a controlled halt loop (Phase 4 acceptance milestone).
 
-### Stage 4: J-Core Platform Setup (Phases 5–6)
+### Stage 4: J-Core Platform Setup (Phases 5â€“6)
 - Replaces temporary bootloader descriptor tables with J-Core's own GDT, TSS, and IDT.
 - Installs exception handlers and panic reporting.
 - Parses the Limine memory map and initializes J-Core's physical frame allocator, page tables, and kernel heap.

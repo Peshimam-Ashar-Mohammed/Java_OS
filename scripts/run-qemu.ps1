@@ -69,8 +69,7 @@ if ($nativeQemu) {
         exit 1
     }
 
-    $tmpEsp = Join-Path $env:TEMP "javaos_esp"
-    if (Test-Path -LiteralPath $tmpEsp) { Remove-Item -Recurse -Force -LiteralPath $tmpEsp }
+    $tmpEsp = Join-Path $env:TEMP ("zenjavaos_esp_" + [guid]::NewGuid().ToString("N"))
     Copy-Item -Recurse -LiteralPath $espDir -Destination $tmpEsp
 
     $ovmfDrive = $ovmfCode -replace '\\', '/'
@@ -97,6 +96,7 @@ if ($nativeQemu) {
     Write-Host "QEMU:      $nativeQemu" -ForegroundColor DarkGray
     Write-Host "OVMF:      $ovmfCode" -ForegroundColor DarkGray
     Write-Host "SerialLog: $logFile" -ForegroundColor DarkGray
+    if ($DebugGdb) { Write-Host "GDB stub:  localhost:1234 (paused at reset)" -ForegroundColor Yellow }
     Write-Host ""
 
     if ($TimeoutSeconds -gt 0) {
@@ -118,12 +118,19 @@ if ($nativeQemu) {
     exit $LASTEXITCODE
 }
 
-# Fallback: QEMU + OVMF inside WSL (Ubuntu-D)
+# Fallback: use a configured WSL distribution when native QEMU is unavailable.
 $wslCmd = Get-Command "wsl" -ErrorAction SilentlyContinue
 if (-not $wslCmd) {
     Write-Host "ERROR: Neither native Windows QEMU nor WSL was found." -ForegroundColor Red
     exit 1
 }
+$wslDistros = @(& wsl --list --quiet 2>$null | ForEach-Object { ($_ -replace "`0", "").Trim() } | Where-Object { $_ })
+if ($wslDistros.Count -eq 0) {
+    Write-Host "ERROR: Native Windows QEMU is not installed and WSL has no installed Linux distribution." -ForegroundColor Red
+    Write-Host "Install native QEMU with OVMF, or install a WSL distribution with QEMU and OVMF." -ForegroundColor Yellow
+    exit 1
+}
+$wslDistro = $wslDistros[0]
 
 function Convert-ToWslPath([string]$winPath) {
     $drive = $winPath.Substring(0, 1).ToLower()
@@ -139,7 +146,7 @@ $debugArg   = if ($DebugGdb) { "-s -S" } else { "" }
 $timeoutPrefix = if ($TimeoutSeconds -gt 0) { "timeout $TimeoutSeconds " } else { "" }
 
 Write-Host ""
-Write-Host "=== Launching JavaOS in QEMU via WSL (Ubuntu-D) ===" -ForegroundColor Magenta
+Write-Host "=== Launching JavaOS in QEMU via WSL ($wslDistro) ===" -ForegroundColor Magenta
 Write-Host "ESP:       $espDir" -ForegroundColor DarkGray
 Write-Host "OVMF:      /usr/share/OVMF/OVMF_CODE_4M.fd" -ForegroundColor DarkGray
 Write-Host "SerialLog: $logFile" -ForegroundColor DarkGray
@@ -148,8 +155,8 @@ Write-Host ""
 
 $bashCmd = @'
 set -e
-command -v qemu-system-x86_64 >/dev/null || { echo 'ERROR: qemu-system-x86_64 not installed in WSL Ubuntu-D'; exit 1; }
-test -f /usr/share/OVMF/OVMF_CODE_4M.fd || { echo 'ERROR: OVMF_CODE_4M.fd not found in WSL Ubuntu-D'; exit 1; }
+command -v qemu-system-x86_64 >/dev/null || { echo 'ERROR: qemu-system-x86_64 is not installed in the selected WSL distribution'; exit 1; }
+test -f /usr/share/OVMF/OVMF_CODE_4M.fd || { echo 'ERROR: OVMF_CODE_4M.fd not found in the selected WSL distribution'; exit 1; }
 rm -rf /tmp/javaos_esp
 cp -r "__ESP__" /tmp/javaos_esp
 cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/javaos_ovmf_vars.fd
@@ -165,7 +172,7 @@ $bashCmd = $bashCmd.Replace("__ESP__", $wslEsp).Replace("__LOG__", $wslLog).Repl
 $previousPref = $ErrorActionPreference
 try {
     $ErrorActionPreference = "Continue"
-    & wsl -d Ubuntu-D -- bash -c $bashCmd
+    & wsl -d $wslDistro -- bash -c $bashCmd
     $wslExit = $LASTEXITCODE
 }
 finally {
