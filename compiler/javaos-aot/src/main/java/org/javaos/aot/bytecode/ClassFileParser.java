@@ -69,9 +69,13 @@ public final class ClassFileParser {
             skipBytes(in, interfacesCount * 2L);
 
             int fieldsCount = in.readUnsignedShort();
+            List<ClassFile.FieldInfo> fields = new ArrayList<>(fieldsCount);
             for (int i = 0; i < fieldsCount; i++) {
-                skipBytes(in, 6L); // access, name, descriptor
+                int fAccess = in.readUnsignedShort();
+                String fName = cp.getUtf8(in.readUnsignedShort());
+                String fDesc = cp.getUtf8(in.readUnsignedShort());
                 skipAttributes(in);
+                fields.add(new ClassFile.FieldInfo(fAccess, fName, fDesc));
             }
 
             int methodsCount = in.readUnsignedShort();
@@ -84,7 +88,7 @@ public final class ClassFileParser {
                 methods.add(new MethodInfo(access, name, desc, codeData.maxStack(), codeData.maxLocals(), codeData.code()));
             }
 
-            return new ClassFile(minor, major, thisClass, superClass, cp, List.copyOf(methods));
+            return new ClassFile(minor, major, thisClass, superClass, cp, List.copyOf(fields), List.copyOf(methods));
         } catch (IOException ex) {
             throw new AotCompilationException("Failed to parse classfile", ex);
         }

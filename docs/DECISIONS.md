@@ -122,3 +122,14 @@ This log documents major architectural choices for JavaOS, their context, reason
 - **Consequences:**
   - *Positive:* Eliminates silent segment collisions as kernel code grows; fails fast during ELF validation/tests.
   - *Trade-off:* Virtual address space is sparse across 5 MiB; zero physical or file-size overhead.
+
+---
+
+## ADR-012: Independent JVM-X Object Header & Unified 8-Byte Field Slots
+
+- **Status:** Accepted
+- **Context:** Phase 7 introduces bare-metal Java objects, primitive arrays, inheritance, and polymorphic virtual dispatch without coupling the runtime specification to the J-AOT compiler.
+- **Decision:** Place `ObjectHeader`, `ArrayType`, `ClassMetadata`, and `RuntimeErrorCode` inside an independent `runtime/jvm-x` Maven module consumed by `javaos-aot`. Use a 16-byte header (`+0x00` vtable/type-tag pointer, `+0x08` GC mark word + array flag + 32-bit array length), 8-byte aligned instance field slots, and `.data`-resident per-class vtables where overrides keep identical slot indices.
+- **Consequences:**
+  - *Positive:* Runtime metadata evolves independently from compiler codegen; `INVOKEVIRTUAL` is a single null check + 2 memory loads + indirect `call`.
+  - *Trade-off:* Instance fields use 8 bytes even for `int`/`boolean`, prioritizing simplicity and alignment before compact object layout optimization.

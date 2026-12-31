@@ -38,11 +38,14 @@ jobs:
 
       - name: Compile kernel ELF64 image with J-AOT and J-ELF
         run: |
-          java -cp elf/javaos-elf/target/classes:compiler/javaos-aot/target/classes \
+          java -cp elf/javaos-elf/target/classes:runtime/jvm-x/target/classes:compiler/javaos-aot/target/classes \
             org.javaos.aot.JAotMain \
             org/javaos/kernel/JCoreEntry \
             _start \
             build/kernel.elf \
             kernel/j-core/target/classes/org/javaos/kernel/JCoreEntry.class \
             kernel/j-core/target/classes/org/javaos/kernel/mem/BareMetalPmm.class \
-            kernel/j-core/target/classes/org/javaos/kernel/mem/BareMetalVmm.class
+            kernel/j-core/target/classes/org/javaos/kernel/mem/BareMetalVmm.class \
+            kernel/j-core/target/classes/org/javaos/kernel/mem/JHeap.class \
+            kernel/j-core/target/classes/org/javaos/kernel/runtime/Counter.class \
+            kernel/j-core/target/classes/org/javaos/kernel/runtime/DoubleCounter.class

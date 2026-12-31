@@ -12,12 +12,19 @@ public record ClassFile(
         String thisClassName,
         String superClassName,
         ConstantPool constantPool,
+        List<FieldInfo> fields,
         List<MethodInfo> methods) {
 
     public Optional<MethodInfo> findMethod(String name, String descriptor) {
         return methods.stream()
                 .filter(m -> m.name().equals(name) && m.descriptor().equals(descriptor))
                 .findFirst();
+    }
+
+    public record FieldInfo(int accessFlags, String name, String descriptor) {
+        public boolean isStatic() {
+            return (accessFlags & 0x0008) != 0;
+        }
     }
 
     public record MethodInfo(
@@ -81,6 +88,16 @@ public record ClassFile(
                 return l.value();
             }
             throw new IllegalArgumentException("Constant pool #" + index + " is not Long: " + e);
+        }
+
+        public MemberRef resolveFieldRef(int index) {
+            Entry e = requireEntry(index);
+            if (e instanceof FieldRef f) {
+                String owner = getClassName(f.classIndex());
+                NameAndType nt = (NameAndType) requireEntry(f.nameAndTypeIndex());
+                return new MemberRef(owner, getUtf8(nt.nameIndex()), getUtf8(nt.descriptorIndex()));
+            }
+            throw new IllegalArgumentException("Constant pool #" + index + " is not Fieldref: " + e);
         }
 
         public MemberRef resolveMethodRef(int index) {

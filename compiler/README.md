@@ -1,6 +1,6 @@
 # Compiler Subsystem (`compiler/`)
 
-**Status:** `In Progress` (Phase 6 J-AOT compiler: `int` + `long`, memory intrinsics, multi-class calls, TSS/IST, 32 per-vector stubs, `.bss` — 7 unit tests passing & live QEMU verified)
+**Status:** `In Progress` (Phase 7 J-AOT compiler: `int`+`long`, objects, fields, primitive arrays, null/bounds traps, dynamic vtable dispatch — 7 unit tests passing & live QEMU verified)
 
 This directory hosts **J-AOT**, JavaOS's pure-Java ahead-of-time compilation toolchain.
 

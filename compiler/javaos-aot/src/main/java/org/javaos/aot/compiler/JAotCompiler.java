@@ -1,6 +1,8 @@
 package org.javaos.aot.compiler;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -9,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.javaos.aot.bytecode.ClassFile;
+import org.javaos.aot.bytecode.ClassFile.FieldInfo;
 import org.javaos.aot.bytecode.ClassFile.MemberRef;
 import org.javaos.aot.bytecode.ClassFile.MethodInfo;
 import org.javaos.aot.bytecode.Opcodes;
@@ -19,11 +22,17 @@ import org.javaos.elf.format.ElfConstants;
 import org.javaos.elf.format.ProgramHeaderFlags;
 import org.javaos.elf.format.SectionFlags;
 import org.javaos.elf.format.SectionType;
+import org.javaos.jvmx.meta.ClassMetadata;
+import org.javaos.jvmx.meta.ClassMetadata.FieldMetadata;
+import org.javaos.jvmx.meta.ClassMetadata.MethodMetadata;
+import org.javaos.jvmx.object.ArrayType;
+import org.javaos.jvmx.object.ObjectHeader;
 
 /**
  * Ahead-of-time compiler translating a freestanding Java 21 bytecode subset (32-bit {@code int},
- * 64-bit {@code long}, control flow, loops, static cross-class calls, and constrained bare-metal
- * intrinsics) into a Limine-compatible higher-half x86_64 ELF64 kernel binary.
+ * 64-bit {@code long}, control flow, loops, objects, primitive arrays, static/instance fields,
+ * null/bounds checks, dynamic vtable dispatch, and bare-metal intrinsics) into a Limine-compatible
+ * higher-half x86_64 ELF64 kernel binary.
  */
 public final class JAotCompiler {
 
@@ -33,49 +42,74 @@ public final class JAotCompiler {
     public static final long KERNEL_DATA_VADDR = 0xFFFF_FFFF_8030_0000L;
     public static final long KERNEL_BSS_VADDR = 0xFFFF_FFFF_8040_0000L;
 
-    /** Dedicated 16 KiB #DF IST1 stack at start of .bss (top is 16-byte aligned). */
     public static final int DF_IST1_STACK_SIZE = 0x4000;
     public static final long DF_IST1_STACK_TOP = KERNEL_BSS_VADDR + DF_IST1_STACK_SIZE;
 
-    /** Total zero-initialized .bss size (64 KiB: 16K IST1 stack + 16K PMM bitmap + 32K kernel scratch). */
+    /** Total zero-initialized .bss size (64 KiB: IST1 stack, PMM bitmap, JHeap state, static fields). */
     public static final int KERNEL_BSS_SIZE = 0x1_0000;
 
-    /** Base address of bare-metal scratch/PMM-bitmap region right above IST1 stack. */
     public static final long PMM_BITMAP_VADDR = KERNEL_BSS_VADDR + DF_IST1_STACK_SIZE;
+    public static final long STATIC_FIELDS_VADDR = KERNEL_BSS_VADDR + 0x9000L;
 
     public static final long LIMINE_BASE_REVISION = 3L;
 
     private static final String PF_CALLBACK_KEY =
             "org/javaos/kernel/mem/BareMetalVmm.handleTestPageFault(J)V";
+    private static final String HEAP_ALLOC_KEY =
+            "org/javaos/kernel/mem/JHeap.alloc(J)J";
 
-    /**
-     * Backwards-compatible single-class compilation overload.
-     */
     public byte[] compileKernel(ClassFile classFile, String entryMethodName) {
         Objects.requireNonNull(classFile, "classFile must not be null");
         return compileKernel(List.of(classFile), classFile.thisClassName(), entryMethodName);
     }
 
-    /**
-     * Compiles {@code entryClassName.entryMethodName()V} and all static methods across
-     * {@code classFiles} into a validated higher-half x86_64 ELF64 kernel binary.
-     */
     public byte[] compileKernel(List<ClassFile> classFiles, String entryClassName, String entryMethodName) {
         Objects.requireNonNull(classFiles, "classFiles must not be null");
         Objects.requireNonNull(entryClassName, "entryClassName must not be null");
         Objects.requireNonNull(entryMethodName, "entryMethodName must not be null");
 
-        ClassFile entryClass = classFiles.stream()
-                .filter(c -> c.thisClassName().equals(entryClassName))
-                .findFirst()
-                .orElseThrow(() -> new AotCompilationException("Entry class not found: " + entryClassName));
+        Map<String, ClassFile> classMap = new LinkedHashMap<>();
+        for (ClassFile cf : classFiles) {
+            classMap.put(cf.thisClassName(), cf);
+        }
 
+        ClassFile entryClass = classMap.get(entryClassName);
+        if (entryClass == null) {
+            throw new AotCompilationException("Entry class not found: " + entryClassName);
+        }
         MethodInfo entry = entryClass.findMethod(entryMethodName, "()V")
                 .orElseThrow(() -> new AotCompilationException(
                         "Entry method " + entryClassName + "." + entryMethodName + "()V not found"));
         if (!entry.isStatic()) {
             throw new AotCompilationException(
                     "Entry method " + entryClassName + "." + entryMethodName + " must be static");
+        }
+
+        // Build JVM-X ClassMetadata (with inherited fields and vtable slot assignments)
+        Map<String, ClassMetadata> metadataMap = new LinkedHashMap<>();
+        for (ClassFile cf : classFiles) {
+            buildMetadata(cf, classMap, metadataMap);
+        }
+
+        // Assign deterministic .data vtable addresses (right after IDT)
+        Map<String, Long> vtableAddrs = new LinkedHashMap<>();
+        int vtableCursor = KernelRuntimeEmitter.DATA_SECTION_SIZE;
+        for (ClassMetadata meta : metadataMap.values()) {
+            vtableAddrs.put(meta.internalName(), KERNEL_DATA_VADDR + vtableCursor);
+            vtableCursor += Math.max(1, meta.vtable().size()) * 8;
+        }
+        int totalDataSize = vtableCursor;
+
+        // Assign deterministic .bss static field addresses
+        Map<String, Long> staticFieldAddrs = new LinkedHashMap<>();
+        long staticCursor = STATIC_FIELDS_VADDR;
+        for (ClassFile cf : classFiles) {
+            for (FieldInfo f : cf.fields()) {
+                if (f.isStatic()) {
+                    staticFieldAddrs.put(cf.thisClassName() + "." + f.name() + ":" + f.descriptor(), staticCursor);
+                    staticCursor += 8L;
+                }
+            }
         }
 
         boolean hasPfCallback = classFiles.stream().anyMatch(cf ->
@@ -89,10 +123,9 @@ public final class JAotCompiler {
         List<NamedCallTarget> namedCallFixups = new ArrayList<>();
         Map<String, Integer> routineOffsets = new HashMap<>();
 
-        // Always start .text with jump to entry method
         int entryJumpPatch = emitter.jmpRel32(0);
 
-        // Emit COM1 formatting helpers (all register-preserving)
+        // COM1 formatting helpers
         int writeByteOff = emitter.position();
         emitter.emitCom1WriteByteRoutine();
         routineOffsets.put("writeByte", writeByteOff);
@@ -120,13 +153,22 @@ public final class JAotCompiler {
         int writeGateOff = emitter.position();
         KernelRuntimeEmitter.emitWriteIdtGateHelper(emitter);
 
-        // Runtime strings
+        // Runtime strings & safety traps
         long crlfAddr = internString(rodata, stringPool, "\r\n");
         long excVecAddr = internString(rodata, stringPool, "[EXC]  vec=");
         long errAddr = internString(rodata, stringPool, " err=");
         long ripAddr = internString(rodata, stringPool, " RIP=");
         long cr2Addr = internString(rodata, stringPool, " CR2=");
         long panicPrefixAddr = internString(rodata, stringPool, "[PANIC] vec=");
+        long npeAddr = internString(rodata, stringPool, "[TRAP] NullPointerException\r\n");
+        long oobAddr = internString(rodata, stringPool, "[TRAP] ArrayIndexOutOfBoundsException\r\n");
+        long negArrAddr = internString(rodata, stringPool, "[TRAP] NegativeArraySizeException\r\n");
+        long oomAddr = internString(rodata, stringPool, "[TRAP] OutOfMemoryError\r\n");
+
+        routineOffsets.put("trapNpe", emitTrap(emitter, npeAddr, writeStringOff));
+        routineOffsets.put("trapOob", emitTrap(emitter, oobAddr, writeStringOff));
+        routineOffsets.put("trapNegArr", emitTrap(emitter, negArrAddr, writeStringOff));
+        routineOffsets.put("trapOom", emitTrap(emitter, oomAddr, writeStringOff));
 
         int isrCommonOff = emitter.position();
         KernelRuntimeEmitter.emitIsrCommon(
@@ -155,17 +197,23 @@ public final class JAotCompiler {
                 writeGateOff);
         routineOffsets.put("loadIdt", loadIdtOff);
 
-        // Compile entry method first, then all other static methods across all classfiles
+        // Compile entry method + all static & instance methods/constructors
         Map<String, Integer> methodOffsets = new HashMap<>();
         int entryOffset = emitter.position();
         patches.add(new Rel32Patch(entryJumpPatch, entryOffset));
 
-        compileMethod(entryClass, entry, true, emitter, rodata, stringPool, routineOffsets,
-                crlfAddr, patches, namedCallFixups, methodOffsets);
+        CompilationContext ctx = new CompilationContext(
+                metadataMap, vtableAddrs, staticFieldAddrs, routineOffsets,
+                crlfAddr, emitter, rodata, stringPool, patches, namedCallFixups);
+
+        compileMethod(entryClass, entry, true, ctx, methodOffsets);
 
         for (ClassFile cf : classFiles) {
+            if (isIntrinsicOwner(cf.thisClassName())) {
+                continue;
+            }
             for (MethodInfo method : cf.methods()) {
-                if (!method.isStatic() || method.name().equals("<clinit>")) {
+                if (method.name().equals("<clinit>")) {
                     continue;
                 }
                 if (cf.thisClassName().equals(entryClassName)
@@ -173,33 +221,45 @@ public final class JAotCompiler {
                         && method.descriptor().equals(entry.descriptor())) {
                     continue;
                 }
-                if (isIntrinsicMethod(cf.thisClassName(), method.name(), method.descriptor())) {
-                    continue;
-                }
-                compileMethod(cf, method, false, emitter, rodata, stringPool, routineOffsets,
-                        crlfAddr, patches, namedCallFixups, methodOffsets);
+                compileMethod(cf, method, false, ctx, methodOffsets);
             }
         }
 
         byte[] textBytes = emitter.toByteArray();
 
-        // Patch relative jumps
         for (Rel32Patch patch : patches) {
             X86Emitter.patchInt32LE(textBytes, patch.dispOffset(), patch.targetOffset() - (patch.dispOffset() + 4));
         }
 
-        // Patch named static calls
         for (NamedCallTarget fixup : namedCallFixups) {
             Integer target = methodOffsets.get(fixup.key());
             if (target == null) {
-                throw new AotCompilationException("Unresolved static method call: " + fixup.key());
+                throw new AotCompilationException("Unresolved method call: " + fixup.key());
             }
             X86Emitter.patchInt32LE(textBytes, fixup.dispOffset(), target - (fixup.dispOffset() + 4));
         }
 
+        // Build .data including GDT, TSS, IDT, and real populated per-class vtables
+        byte[] baseData = KernelRuntimeEmitter.buildInitialDataSection(KERNEL_DATA_VADDR, DF_IST1_STACK_TOP);
+        byte[] dataBytes = new byte[totalDataSize];
+        System.arraycopy(baseData, 0, dataBytes, 0, baseData.length);
+        ByteBuffer dataBuf = ByteBuffer.wrap(dataBytes).order(ByteOrder.LITTLE_ENDIAN);
+        for (ClassMetadata meta : metadataMap.values()) {
+            long vtAddr = vtableAddrs.get(meta.internalName());
+            int vtOff = (int) (vtAddr - KERNEL_DATA_VADDR);
+            for (int slot = 0; slot < meta.vtable().size(); slot++) {
+                MethodMetadata mm = meta.vtable().get(slot);
+                String key = mm.ownerInternalName() + "." + mm.name() + mm.descriptor();
+                Integer nativeOff = methodOffsets.get(key);
+                if (nativeOff == null) {
+                    throw new AotCompilationException("Missing compiled target for vtable slot: " + key);
+                }
+                dataBuf.putLong(vtOff + slot * 8, KERNEL_TEXT_VADDR + nativeOff);
+            }
+        }
+
         byte[] rodataBytes = rodata.size() == 0 ? new byte[]{0} : rodata.toByteArray();
         byte[] limineBytes = LimineProtocol.buildMinimalRequestsSection(LIMINE_BASE_REVISION);
-        byte[] dataBytes = KernelRuntimeEmitter.buildInitialDataSection(KERNEL_DATA_VADDR, DF_IST1_STACK_TOP);
 
         return new Elf64ImageBuilder()
                 .entryPoint(KERNEL_TEXT_VADDR)
@@ -251,28 +311,67 @@ public final class JAotCompiler {
                 .build();
     }
 
+    private static ClassMetadata buildMetadata(
+            ClassFile cf,
+            Map<String, ClassFile> classMap,
+            Map<String, ClassMetadata> metadataMap) {
+        ClassMetadata cached = metadataMap.get(cf.thisClassName());
+        if (cached != null) {
+            return cached;
+        }
+        ClassMetadata superMeta = null;
+        if (cf.superClassName() != null && !"java/lang/Object".equals(cf.superClassName())) {
+            ClassFile superCf = classMap.get(cf.superClassName());
+            if (superCf != null) {
+                superMeta = buildMetadata(superCf, classMap, metadataMap);
+            }
+        }
+        List<FieldMetadata> instFields = new ArrayList<>();
+        for (FieldInfo f : cf.fields()) {
+            if (!f.isStatic()) {
+                instFields.add(new FieldMetadata(f.name(), f.descriptor(), 0, 0));
+            }
+        }
+        List<MethodMetadata> virtMethods = new ArrayList<>();
+        for (MethodInfo m : cf.methods()) {
+            if (!m.isStatic() && !m.name().equals("<init>") && !m.name().equals("<clinit>")) {
+                virtMethods.add(new MethodMetadata(cf.thisClassName(), m.name(), m.descriptor(), 0));
+            }
+        }
+        ClassMetadata meta = new ClassMetadata(cf.thisClassName(), superMeta, instFields, virtMethods);
+        metadataMap.put(cf.thisClassName(), meta);
+        return meta;
+    }
+
+    private static int emitTrap(X86Emitter emitter, long msgAddr, int writeStringOff) {
+        int off = emitter.position();
+        emitter.cli();
+        emitter.movRsiImm64(msgAddr);
+        emitter.callRel32(writeStringOff - (emitter.position() + 5));
+        emitter.emitInfiniteHalt();
+        return off;
+    }
+
     private void compileMethod(
             ClassFile classFile,
             MethodInfo method,
             boolean isEntry,
-            X86Emitter emitter,
-            ByteArrayOutputStream rodata,
-            Map<String, Long> stringPool,
-            Map<String, Integer> routineOffsets,
-            long crlfAddr,
-            List<Rel32Patch> patches,
-            List<NamedCallTarget> namedCallFixups,
+            CompilationContext ctx,
             Map<String, Integer> methodOffsets) {
 
+        X86Emitter emitter = ctx.emitter();
         String methodKey = classFile.thisClassName() + "." + method.name() + method.descriptor();
         methodOffsets.put(methodKey, emitter.position());
 
-        List<ParamSpec> params = parseParams(method.descriptor());
+        List<ParamSpec> params = new ArrayList<>();
+        if (!method.isStatic()) {
+            params.add(new ParamSpec(true, 1)); // `this` is 64-bit pointer in 1 JVM local slot
+        }
+        params.addAll(parseParams(method.descriptor()));
         if (params.size() > 6) {
-            throw new AotCompilationException("Method exceeds max 6 params: " + methodKey);
+            throw new AotCompilationException("Method exceeds max 6 params (incl. this): " + methodKey);
         }
 
-        // Frame: 8 bytes per JVM local slot (64-bit aligned)
         int localsBytes = Math.max(0, method.maxLocals()) * 8;
         int frameSize = (localsBytes + 15) & ~15;
         emitter.pushRbp();
@@ -281,17 +380,15 @@ public final class JAotCompiler {
             emitter.subRspImm32(frameSize);
         }
 
-        // Store incoming register args into exact JVM local slots (long consumes 2 slots)
         int localSlot = 0;
         for (int i = 0; i < params.size(); i++) {
             ParamSpec p = params.get(i);
-            if (p.isWide()) {
+            if (p.is64Bit()) {
                 emitter.storeArg64ToLocal(i, localOffset(localSlot));
-                localSlot += 2;
             } else {
                 emitter.storeArgToLocal(i, localOffset(localSlot));
-                localSlot += 1;
             }
+            localSlot += p.slotWidth();
         }
 
         byte[] code = method.codeBytes();
@@ -305,7 +402,8 @@ public final class JAotCompiler {
             int opcode = Byte.toUnsignedInt(code[pc++]);
 
             switch (opcode) {
-                case Opcodes.NOP -> { /* no-op */ }
+                case Opcodes.NOP -> { }
+                case Opcodes.ACONST_NULL -> pushLong(emitter, 0L);
                 case Opcodes.ICONST_M1 -> pushInt(emitter, -1);
                 case Opcodes.ICONST_0 -> pushInt(emitter, 0);
                 case Opcodes.ICONST_1 -> pushInt(emitter, 1);
@@ -321,27 +419,24 @@ public final class JAotCompiler {
                 }
                 case Opcodes.SIPUSH -> {
                     requireBytes(code, pc, 2, opcode);
-                    int val = (short) readU16(code, pc);
+                    pushInt(emitter, (short) readU16(code, pc));
                     pc += 2;
-                    pushInt(emitter, val);
                 }
                 case Opcodes.LDC -> {
                     requireBytes(code, pc, 1, opcode);
-                    emitLdc(classFile, Byte.toUnsignedInt(code[pc++]), emitter, rodata, stringPool);
+                    emitLdc(classFile, Byte.toUnsignedInt(code[pc++]), ctx);
                 }
                 case Opcodes.LDC_W -> {
                     requireBytes(code, pc, 2, opcode);
-                    int idx = readU16(code, pc);
+                    emitLdc(classFile, readU16(code, pc), ctx);
                     pc += 2;
-                    emitLdc(classFile, idx, emitter, rodata, stringPool);
                 }
                 case Opcodes.LDC2_W -> {
                     requireBytes(code, pc, 2, opcode);
-                    int idx = readU16(code, pc);
+                    pushLong(emitter, classFile.constantPool().getLong(readU16(code, pc)));
                     pc += 2;
-                    pushLong(emitter, classFile.constantPool().getLong(idx));
                 }
-                // int loads/stores
+                // Loads
                 case Opcodes.ILOAD_0 -> emitILoad(emitter, 0);
                 case Opcodes.ILOAD_1 -> emitILoad(emitter, 1);
                 case Opcodes.ILOAD_2 -> emitILoad(emitter, 2);
@@ -350,6 +445,15 @@ public final class JAotCompiler {
                     requireBytes(code, pc, 1, opcode);
                     emitILoad(emitter, Byte.toUnsignedInt(code[pc++]));
                 }
+                case Opcodes.LLOAD_0, Opcodes.ALOAD_0 -> emitLLoad(emitter, 0);
+                case Opcodes.LLOAD_1, Opcodes.ALOAD_1 -> emitLLoad(emitter, 1);
+                case Opcodes.LLOAD_2, Opcodes.ALOAD_2 -> emitLLoad(emitter, 2);
+                case Opcodes.LLOAD_3, Opcodes.ALOAD_3 -> emitLLoad(emitter, 3);
+                case Opcodes.LLOAD, Opcodes.ALOAD -> {
+                    requireBytes(code, pc, 1, opcode);
+                    emitLLoad(emitter, Byte.toUnsignedInt(code[pc++]));
+                }
+                // Stores
                 case Opcodes.ISTORE_0 -> emitIStore(emitter, 0);
                 case Opcodes.ISTORE_1 -> emitIStore(emitter, 1);
                 case Opcodes.ISTORE_2 -> emitIStore(emitter, 2);
@@ -358,20 +462,11 @@ public final class JAotCompiler {
                     requireBytes(code, pc, 1, opcode);
                     emitIStore(emitter, Byte.toUnsignedInt(code[pc++]));
                 }
-                // long loads/stores (every slot on HW stack is 64-bit!)
-                case Opcodes.LLOAD_0 -> emitLLoad(emitter, 0);
-                case Opcodes.LLOAD_1 -> emitLLoad(emitter, 1);
-                case Opcodes.LLOAD_2 -> emitLLoad(emitter, 2);
-                case Opcodes.LLOAD_3 -> emitLLoad(emitter, 3);
-                case Opcodes.LLOAD -> {
-                    requireBytes(code, pc, 1, opcode);
-                    emitLLoad(emitter, Byte.toUnsignedInt(code[pc++]));
-                }
-                case Opcodes.LSTORE_0 -> emitLStore(emitter, 0);
-                case Opcodes.LSTORE_1 -> emitLStore(emitter, 1);
-                case Opcodes.LSTORE_2 -> emitLStore(emitter, 2);
-                case Opcodes.LSTORE_3 -> emitLStore(emitter, 3);
-                case Opcodes.LSTORE -> {
+                case Opcodes.LSTORE_0, Opcodes.ASTORE_0 -> emitLStore(emitter, 0);
+                case Opcodes.LSTORE_1, Opcodes.ASTORE_1 -> emitLStore(emitter, 1);
+                case Opcodes.LSTORE_2, Opcodes.ASTORE_2 -> emitLStore(emitter, 2);
+                case Opcodes.LSTORE_3, Opcodes.ASTORE_3 -> emitLStore(emitter, 3);
+                case Opcodes.LSTORE, Opcodes.ASTORE -> {
                     requireBytes(code, pc, 1, opcode);
                     emitLStore(emitter, Byte.toUnsignedInt(code[pc++]));
                 }
@@ -383,7 +478,7 @@ public final class JAotCompiler {
                 }
                 case Opcodes.POP, Opcodes.POP2 -> emitter.popRax();
                 case Opcodes.DUP, Opcodes.DUP2 -> {
-                    emitter.emitBytes(0x48, 0x8B, 0x04, 0x24); // mov rax, [rsp]
+                    emitter.emitBytes(0x48, 0x8B, 0x04, 0x24);
                     emitter.pushRax();
                 }
                 case Opcodes.SWAP -> {
@@ -392,7 +487,7 @@ public final class JAotCompiler {
                     emitter.pushRax();
                     emitter.pushRcx();
                 }
-                // 32-bit int ALU
+                // ALU
                 case Opcodes.IADD -> emitBinaryOp(emitter, X86Emitter::addEaxEcx);
                 case Opcodes.ISUB -> emitBinaryOp(emitter, X86Emitter::subEaxEcx);
                 case Opcodes.IMUL -> emitBinaryOp(emitter, X86Emitter::imulEaxEcx);
@@ -409,7 +504,6 @@ public final class JAotCompiler {
                     emitter.negEax();
                     emitter.pushRax();
                 }
-                // 64-bit long ALU
                 case Opcodes.LADD -> emitBinaryOp(emitter, X86Emitter::addRaxRcx);
                 case Opcodes.LSUB -> emitBinaryOp(emitter, X86Emitter::subRaxRcx);
                 case Opcodes.LMUL -> emitBinaryOp(emitter, X86Emitter::imulRaxRcx);
@@ -434,8 +528,74 @@ public final class JAotCompiler {
                 }
                 case Opcodes.L2I -> {
                     emitter.popRax();
-                    emitter.emitBytes(0x89, 0xC0); // mov eax, eax (zero upper 32 bits)
+                    emitter.emitBytes(0x89, 0xC0);
                     emitter.pushRax();
+                }
+                // Primitive arrays (with mandatory null & bounds checks!)
+                case Opcodes.NEWARRAY -> {
+                    requireBytes(code, pc, 1, opcode);
+                    int atype = Byte.toUnsignedInt(code[pc++]);
+                    emitNewArray(atype, ctx);
+                }
+                case Opcodes.ARRAYLENGTH -> {
+                    emitter.popRax();
+                    emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+                    emitter.emitBytes(0x48, 0x8B, 0x40, ObjectHeader.MARK_WORD_OFFSET);
+                    emitter.emitBytes(0x48, 0xC1, 0xE8, 32); // length = markWord >>> 32
+                    emitter.pushRax();
+                }
+                case Opcodes.IALOAD -> emitArrayLoad(emitter, ctx, 4);
+                case Opcodes.IASTORE -> emitArrayStore(emitter, ctx, 4);
+                case Opcodes.LALOAD -> emitArrayLoad(emitter, ctx, 8);
+                case Opcodes.LASTORE -> emitArrayStore(emitter, ctx, 8);
+                case Opcodes.BALOAD -> emitArrayLoad(emitter, ctx, 1);
+                case Opcodes.BASTORE -> emitArrayStore(emitter, ctx, 1);
+                // Object allocation & fields
+                case Opcodes.NEW -> {
+                    requireBytes(code, pc, 2, opcode);
+                    String targetClass = classFile.constantPool().getClassName(readU16(code, pc));
+                    pc += 2;
+                    emitNewObject(targetClass, ctx);
+                }
+                case Opcodes.GETSTATIC -> {
+                    requireBytes(code, pc, 2, opcode);
+                    MemberRef fref = classFile.constantPool().resolveFieldRef(readU16(code, pc));
+                    pc += 2;
+                    long addr = requireStaticFieldAddr(fref, ctx.staticFieldAddrs());
+                    emitter.movRaxImm64(addr);
+                    emitter.emitBytes(0x48, 0x8B, 0x00); // mov rax, [rax]
+                    emitter.pushRax();
+                }
+                case Opcodes.PUTSTATIC -> {
+                    requireBytes(code, pc, 2, opcode);
+                    MemberRef fref = classFile.constantPool().resolveFieldRef(readU16(code, pc));
+                    pc += 2;
+                    long addr = requireStaticFieldAddr(fref, ctx.staticFieldAddrs());
+                    emitter.popRcx();
+                    emitter.movRaxImm64(addr);
+                    emitter.emitBytes(0x48, 0x89, 0x08); // mov [rax], rcx
+                }
+                case Opcodes.GETFIELD -> {
+                    requireBytes(code, pc, 2, opcode);
+                    MemberRef fref = classFile.constantPool().resolveFieldRef(readU16(code, pc));
+                    pc += 2;
+                    int offset = resolveFieldOffset(fref, ctx.metadataMap());
+                    emitter.popRax();
+                    emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+                    emitter.emitBytes(0x48, 0x8B, 0x80);
+                    emitter.emitInt32LE(offset); // mov rax, [rax + disp32]
+                    emitter.pushRax();
+                }
+                case Opcodes.PUTFIELD -> {
+                    requireBytes(code, pc, 2, opcode);
+                    MemberRef fref = classFile.constantPool().resolveFieldRef(readU16(code, pc));
+                    pc += 2;
+                    int offset = resolveFieldOffset(fref, ctx.metadataMap());
+                    emitter.popRcx(); // value
+                    emitter.popRax(); // obj ref
+                    emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+                    emitter.emitBytes(0x48, 0x89, 0x88);
+                    emitter.emitInt32LE(offset); // mov [rax + disp32], rcx
                 }
                 // Branches
                 case Opcodes.GOTO -> {
@@ -450,20 +610,36 @@ public final class JAotCompiler {
                 case Opcodes.IFGE -> pc = emitIfZero(code, pc, instrPc, 0x8D, emitter, branchFixups);
                 case Opcodes.IFGT -> pc = emitIfZero(code, pc, instrPc, 0x8F, emitter, branchFixups);
                 case Opcodes.IFLE -> pc = emitIfZero(code, pc, instrPc, 0x8E, emitter, branchFixups);
+                case Opcodes.IFNULL -> pc = emitIfNull(code, pc, instrPc, 0x84, emitter, branchFixups);
+                case Opcodes.IFNONNULL -> pc = emitIfNull(code, pc, instrPc, 0x85, emitter, branchFixups);
                 case Opcodes.IF_ICMPEQ -> pc = emitIfCmp(code, pc, instrPc, 0x84, emitter, branchFixups);
                 case Opcodes.IF_ICMPNE -> pc = emitIfCmp(code, pc, instrPc, 0x85, emitter, branchFixups);
                 case Opcodes.IF_ICMPLT -> pc = emitIfCmp(code, pc, instrPc, 0x8C, emitter, branchFixups);
                 case Opcodes.IF_ICMPGE -> pc = emitIfCmp(code, pc, instrPc, 0x8D, emitter, branchFixups);
                 case Opcodes.IF_ICMPGT -> pc = emitIfCmp(code, pc, instrPc, 0x8F, emitter, branchFixups);
                 case Opcodes.IF_ICMPLE -> pc = emitIfCmp(code, pc, instrPc, 0x8E, emitter, branchFixups);
+                case Opcodes.IF_ACMPEQ -> pc = emitIfCmp64(code, pc, instrPc, 0x84, emitter, branchFixups);
+                case Opcodes.IF_ACMPNE -> pc = emitIfCmp64(code, pc, instrPc, 0x85, emitter, branchFixups);
+                // Invocations
                 case Opcodes.INVOKESTATIC -> {
                     requireBytes(code, pc, 2, opcode);
-                    int refIdx = readU16(code, pc);
+                    MemberRef ref = classFile.constantPool().resolveMethodRef(readU16(code, pc));
                     pc += 2;
-                    MemberRef ref = classFile.constantPool().resolveMethodRef(refIdx);
-                    emitInvokeStatic(ref, emitter, routineOffsets, crlfAddr, namedCallFixups);
+                    emitInvokeStatic(ref, ctx);
                 }
-                case Opcodes.IRETURN, Opcodes.LRETURN -> {
+                case Opcodes.INVOKESPECIAL -> {
+                    requireBytes(code, pc, 2, opcode);
+                    MemberRef ref = classFile.constantPool().resolveMethodRef(readU16(code, pc));
+                    pc += 2;
+                    emitInvokeSpecial(ref, ctx);
+                }
+                case Opcodes.INVOKEVIRTUAL -> {
+                    requireBytes(code, pc, 2, opcode);
+                    MemberRef ref = classFile.constantPool().resolveMethodRef(readU16(code, pc));
+                    pc += 2;
+                    emitInvokeVirtual(ref, ctx);
+                }
+                case Opcodes.IRETURN, Opcodes.LRETURN, Opcodes.ARETURN -> {
                     emitter.popRax();
                     emitter.movRspRbp();
                     emitter.popRbp();
@@ -490,20 +666,188 @@ public final class JAotCompiler {
                 throw new AotCompilationException(
                         "Invalid branch target bytecode offset " + fixup.targetBc() + " in " + methodKey);
             }
-            patches.add(new Rel32Patch(fixup.dispOffset(), targetNative));
+            ctx.patches().add(new Rel32Patch(fixup.dispOffset(), targetNative));
         }
     }
 
-    private void emitInvokeStatic(
-            MemberRef ref,
-            X86Emitter emitter,
-            Map<String, Integer> routineOffsets,
-            long crlfAddr,
-            List<NamedCallTarget> namedCallFixups) {
+    private void emitNewObject(String className, CompilationContext ctx) {
+        ClassMetadata meta = ctx.metadataMap().get(className);
+        Long vtableAddr = ctx.vtableAddrs().get(className);
+        if (meta == null || vtableAddr == null) {
+            throw new AotCompilationException("Unknown class in NEW: " + className);
+        }
+        X86Emitter emitter = ctx.emitter();
+        emitter.movRdiImm64(meta.instanceSizeBytes());
+        int callDisp = emitter.callRel32(0);
+        ctx.namedCallFixups().add(new NamedCallTarget(callDisp, HEAP_ALLOC_KEY));
+        emitOomCheck(emitter, ctx.routineOffsets().get("trapOom"));
+
+        // Write 16-byte JVM-X object header: +0x00 = vtablePtr, +0x08 = markWord (0)
+        emitter.movRcxImm64(vtableAddr);
+        emitter.emitBytes(0x48, 0x89, 0x08); // mov [rax], rcx
+        emitter.emitBytes(0x48, 0xC7, 0x40, ObjectHeader.MARK_WORD_OFFSET, 0, 0, 0, 0);
+        emitter.pushRax();
+    }
+
+    private void emitNewArray(int atype, CompilationContext ctx) {
+        ArrayType arrType = ArrayType.fromAtype(atype);
+        X86Emitter emitter = ctx.emitter();
+        // Stack: [length]
+        emitter.popRbx();                                     // rbx = length (signed int in ebx)
+        emitter.emitBytes(0x85, 0xDB);                        // test ebx, ebx
+        int jnsOk = emitter.jccRel32(0x89, 0);                // jns ok
+        emitter.callRel32(ctx.routineOffsets().get("trapNegArr") - (emitter.position() + 5));
+        ctx.patches().add(new Rel32Patch(jnsOk, emitter.position()));
+
+        // totalSize = 16 + ((length * elemBytes + 7) & ~7)
+        emitter.emitBytes(0x48, 0x63, 0xFB);                  // movsxd rdi, ebx
+        switch (arrType.elementBytes()) {
+            case 1 -> { /* already * 1 */ }
+            case 2 -> emitter.emitBytes(0x48, 0xC1, 0xE7, 1); // shl rdi, 1
+            case 4 -> emitter.emitBytes(0x48, 0xC1, 0xE7, 2); // shl rdi, 2
+            case 8 -> emitter.emitBytes(0x48, 0xC1, 0xE7, 3); // shl rdi, 3
+            default -> throw new AotCompilationException("Unsupported element size: " + arrType.elementBytes());
+        }
+        emitter.emitBytes(0x48, 0x83, 0xC7, 7);               // add rdi, 7
+        emitter.emitBytes(0x48, 0x83, 0xE7, 0xF8);            // and rdi, -8
+        emitter.emitBytes(0x48, 0x83, 0xC7, ObjectHeader.HEADER_SIZE_BYTES);
+
+        emitter.pushRbx();                                    // save length across call
+        int callDisp = emitter.callRel32(0);
+        ctx.namedCallFixups().add(new NamedCallTarget(callDisp, HEAP_ALLOC_KEY));
+        emitter.popRbx();                                     // restore length
+        emitOomCheck(emitter, ctx.routineOffsets().get("trapOom"));
+
+        // Header: +0x00 = array type tag, +0x08 = (length << 32) | ARRAY_FLAG
+        emitter.movRcxImm64(arrType.typeTag());
+        emitter.emitBytes(0x48, 0x89, 0x08);                  // mov [rax], rcx
+        emitter.emitBytes(0x89, 0xD9);                        // mov ecx, ebx (zero-extended length)
+        emitter.emitBytes(0x48, 0xC1, 0xE1, 32);              // shl rcx, 32
+        emitter.emitBytes(0x48, 0x83, 0xC9, (int) ObjectHeader.ARRAY_FLAG); // or rcx, 4
+        emitter.emitBytes(0x48, 0x89, 0x48, ObjectHeader.MARK_WORD_OFFSET); // mov [rax+8], rcx
+        emitter.pushRax();
+    }
+
+    private void emitArrayLoad(X86Emitter emitter, CompilationContext ctx, int elemBytes) {
+        emitter.popRcx(); // index
+        emitter.popRax(); // arrayRef
+        emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+        emitBoundsCheck(emitter, ctx.routineOffsets().get("trapOob")); // preserves rax, rcx
+        emitter.emitBytes(0x48, 0x63, 0xC9); // movsxd rcx, ecx
+        switch (elemBytes) {
+            case 1 -> emitter.emitBytes(0x0F, 0xBE, 0x44, 0x08, ObjectHeader.HEADER_SIZE_BYTES); // movsx eax, byte [rax+rcx+16]
+            case 4 -> emitter.emitBytes(0x8B, 0x44, 0x88, ObjectHeader.HEADER_SIZE_BYTES);       // mov eax, [rax+rcx*4+16]
+            case 8 -> emitter.emitBytes(0x48, 0x8B, 0x44, 0xC8, ObjectHeader.HEADER_SIZE_BYTES); // mov rax, [rax+rcx*8+16]
+            default -> throw new AotCompilationException("Unsupported array elemBytes: " + elemBytes);
+        }
+        emitter.pushRax();
+    }
+
+    private void emitArrayStore(X86Emitter emitter, CompilationContext ctx, int elemBytes) {
+        emitter.popRdx(); // value
+        emitter.popRcx(); // index
+        emitter.popRax(); // arrayRef
+        emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+        emitBoundsCheck(emitter, ctx.routineOffsets().get("trapOob")); // preserves rax, rcx, rdx
+        emitter.emitBytes(0x48, 0x63, 0xC9); // movsxd rcx, ecx
+        switch (elemBytes) {
+            case 1 -> emitter.emitBytes(0x88, 0x54, 0x08, ObjectHeader.HEADER_SIZE_BYTES);       // mov [rax+rcx+16], dl
+            case 4 -> emitter.emitBytes(0x89, 0x54, 0x88, ObjectHeader.HEADER_SIZE_BYTES);       // mov [rax+rcx*4+16], edx
+            case 8 -> emitter.emitBytes(0x48, 0x89, 0x54, 0xC8, ObjectHeader.HEADER_SIZE_BYTES); // mov [rax+rcx*8+16], rdx
+            default -> throw new AotCompilationException("Unsupported array elemBytes: " + elemBytes);
+        }
+    }
+
+    private static void emitNullCheck(X86Emitter emitter, int trapNpeOff) {
+        emitter.emitBytes(0x48, 0x85, 0xC0); // test rax, rax
+        emitter.emitBytes(0x75, 0x05);       // jnz +5 (skip 5-byte call trap)
+        emitter.callRel32(trapNpeOff - (emitter.position() + 5));
+    }
+
+    private static void emitOomCheck(X86Emitter emitter, int trapOomOff) {
+        emitter.emitBytes(0x48, 0x85, 0xC0); // test rax, rax
+        emitter.emitBytes(0x75, 0x05);       // jnz +5
+        emitter.callRel32(trapOomOff - (emitter.position() + 5));
+    }
+
+    /** Checks {@code 0 <= ecx < (array[+8] >>> 32)} preserving {@code rax, rcx, rdx}. */
+    private static void emitBoundsCheck(X86Emitter emitter, int trapOobOff) {
+        emitter.pushRdx();
+        emitter.emitBytes(0x48, 0x8B, 0x50, ObjectHeader.MARK_WORD_OFFSET); // mov rdx, [rax+8]
+        emitter.emitBytes(0x48, 0xC1, 0xEA, 32);                            // shr rdx, 32 (length in edx)
+        emitter.emitBytes(0x39, 0xD1);                                      // cmp ecx, edx (unsigned >= catches negative too!)
+        emitter.emitBytes(0x72, 0x05);                                      // jb ok (+5)
+        emitter.callRel32(trapOobOff - (emitter.position() + 5));
+        emitter.popRdx();
+    }
+
+    private void emitInvokeSpecial(MemberRef ref, CompilationContext ctx) {
+        X86Emitter emitter = ctx.emitter();
+        if (ref.owner().equals("java/lang/Object") && ref.name().equals("<init>") && ref.descriptor().equals("()V")) {
+            emitter.popRax(); // drop `this`
+            return;
+        }
+        List<ParamSpec> params = parseParams(ref.descriptor());
+        int totalArgs = params.size() + 1; // + `this`
+        if (totalArgs > 6) {
+            throw new AotCompilationException("Constructor/special call exceeds max 6 args: " + ref);
+        }
+        for (int i = params.size() - 1; i >= 0; i--) {
+            emitter.popRax();
+            if (params.get(i).is64Bit()) {
+                emitter.movArg64FromRax(i + 1);
+            } else {
+                emitter.movArgFromEax(i + 1);
+            }
+        }
+        emitter.popRax(); // `this`
+        emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+        emitter.movArg64FromRax(0);
 
         String key = ref.owner() + "." + ref.name() + ref.descriptor();
+        int dispPos = emitter.callRel32(0);
+        ctx.namedCallFixups().add(new NamedCallTarget(dispPos, key));
+        pushReturnIfNeeded(emitter, ref.descriptor());
+    }
+
+    private void emitInvokeVirtual(MemberRef ref, CompilationContext ctx) {
+        ClassMetadata meta = ctx.metadataMap().get(ref.owner());
+        if (meta == null) {
+            throw new AotCompilationException("Unknown receiver class in INVOKEVIRTUAL: " + ref.owner());
+        }
+        MethodMetadata method = meta.resolveVirtualMethod(ref.name(), ref.descriptor());
+        int vtableSlot = method.vtableSlot();
+
+        X86Emitter emitter = ctx.emitter();
+        List<ParamSpec> params = parseParams(ref.descriptor());
+        if (params.size() + 1 > 6) {
+            throw new AotCompilationException("Virtual call exceeds max 6 args: " + ref);
+        }
+        for (int i = params.size() - 1; i >= 0; i--) {
+            emitter.popRax();
+            if (params.get(i).is64Bit()) {
+                emitter.movArg64FromRax(i + 1);
+            } else {
+                emitter.movArgFromEax(i + 1);
+            }
+        }
+        emitter.popRax(); // `this`
+        emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+        emitter.movArg64FromRax(0); // rdi = this
+
+        // Load vtablePtr = [rdi + 0], methodAddr = [vtablePtr + slot * 8], call r11
+        emitter.emitBytes(0x4C, 0x8B, 0x1F); // mov r11, [rdi] (vtablePtr)
+        emitter.emitBytes(0x4D, 0x8B, 0x9B); // mov r11, [r11 + disp32]
+        emitter.emitInt32LE(vtableSlot * 8);
+        emitter.emitBytes(0x41, 0xFF, 0xD3); // call r11
+        pushReturnIfNeeded(emitter, ref.descriptor());
+    }
+
+    private void emitInvokeStatic(MemberRef ref, CompilationContext ctx) {
+        X86Emitter emitter = ctx.emitter();
+        Map<String, Integer> routineOffsets = ctx.routineOffsets();
+        String key = ref.owner() + "." + ref.name() + ref.descriptor();
         switch (key) {
-            // Serial console intrinsics
             case "org/javaos/kernel/io/Serial.init()V" -> emitter.emitCom1Init();
             case "org/javaos/kernel/io/Serial.print(Ljava/lang/String;)V" -> {
                 emitter.popRsi();
@@ -512,7 +856,7 @@ public final class JAotCompiler {
             case "org/javaos/kernel/io/Serial.println(Ljava/lang/String;)V" -> {
                 emitter.popRsi();
                 emitter.callRel32(routineOffsets.get("writeString") - (emitter.position() + 5));
-                emitter.movRsiImm64(crlfAddr);
+                emitter.movRsiImm64(ctx.crlfAddr());
                 emitter.callRel32(routineOffsets.get("writeString") - (emitter.position() + 5));
             }
             case "org/javaos/kernel/io/Serial.printInt(I)V" -> {
@@ -531,11 +875,10 @@ public final class JAotCompiler {
                 emitter.popRax();
                 emitter.callRel32(routineOffsets.get("writeHex64") - (emitter.position() + 5));
             }
-            // Port I/O & CPU control intrinsics
             case "org/javaos/kernel/io/PortIo.outByte(II)V" -> {
-                emitter.popRcx(); // value
-                emitter.popRdx(); // port
-                emitter.emitBytes(0x88, 0xC8); // mov al, cl
+                emitter.popRcx();
+                emitter.popRdx();
+                emitter.emitBytes(0x88, 0xC8);
                 emitter.outDxAl();
             }
             case "org/javaos/kernel/cpu/Cpu.cli()V" -> emitter.cli();
@@ -547,89 +890,113 @@ public final class JAotCompiler {
                     emitter.callRel32(routineOffsets.get("loadIdt") - (emitter.position() + 5));
             case "org/javaos/kernel/cpu/Cpu.triggerBreakpoint()V" -> emitter.int3();
             case "org/javaos/kernel/cpu/Cpu.readTaskRegister()I" -> {
-                emitter.emitBytes(0x0F, 0x00, 0xC8);       // str ax
-                emitter.emitBytes(0x0F, 0xB7, 0xC0);       // movzx eax, ax
+                emitter.emitBytes(0x0F, 0x00, 0xC8);
+                emitter.emitBytes(0x0F, 0xB7, 0xC0);
                 emitter.pushRax();
             }
             case "org/javaos/kernel/cpu/Cpu.readCr3()J" -> {
-                emitter.emitBytes(0x0F, 0x20, 0xD8);       // mov rax, cr3
+                emitter.emitBytes(0x0F, 0x20, 0xD8);
                 emitter.pushRax();
             }
             case "org/javaos/kernel/cpu/Cpu.readCr2()J" -> {
-                emitter.emitBytes(0x0F, 0x20, 0xD0);       // mov rax, cr2
+                emitter.emitBytes(0x0F, 0x20, 0xD0);
                 emitter.pushRax();
             }
             case "org/javaos/kernel/cpu/Cpu.invlpg(J)V" -> {
                 emitter.popRdi();
-                emitter.emitBytes(0x0F, 0x01, 0x3F);       // invlpg [rdi]
+                emitter.emitBytes(0x0F, 0x01, 0x3F);
             }
             case "org/javaos/kernel/cpu/Cpu.readTssIst1()J" -> {
                 emitter.movRaxImm64(KERNEL_DATA_VADDR + KernelRuntimeEmitter.TSS_OFFSET + KernelRuntimeEmitter.TSS_IST1_OFFSET);
-                emitter.emitBytes(0x48, 0x8B, 0x00);       // mov rax, [rax]
+                emitter.emitBytes(0x48, 0x8B, 0x00);
                 emitter.pushRax();
             }
-            // Constrained native memory & Limine boot metadata intrinsics
             case "org/javaos/kernel/mem/UnsafeMemory.readByte(J)I" -> {
                 emitter.popRdi();
-                emitter.emitBytes(0x0F, 0xB6, 0x07);       // movzx eax, byte ptr [rdi]
+                emitter.emitBytes(0x0F, 0xB6, 0x07);
                 emitter.pushRax();
             }
             case "org/javaos/kernel/mem/UnsafeMemory.writeByte(JI)V" -> {
-                emitter.popRsi();                          // value
-                emitter.popRdi();                          // addr
-                emitter.emitBytes(0x40, 0x88, 0x37);       // mov byte ptr [rdi], sil
+                emitter.popRsi();
+                emitter.popRdi();
+                emitter.emitBytes(0x40, 0x88, 0x37);
             }
             case "org/javaos/kernel/mem/UnsafeMemory.readLong(J)J" -> {
                 emitter.popRdi();
-                emitter.emitBytes(0x48, 0x8B, 0x07);       // mov rax, [rdi]
+                emitter.emitBytes(0x48, 0x8B, 0x07);
                 emitter.pushRax();
             }
             case "org/javaos/kernel/mem/UnsafeMemory.writeLong(JJ)V" -> {
-                emitter.popRsi();                          // value
-                emitter.popRdi();                          // addr
-                emitter.emitBytes(0x48, 0x89, 0x37);       // mov [rdi], rsi
+                emitter.popRsi();
+                emitter.popRdi();
+                emitter.emitBytes(0x48, 0x89, 0x37);
             }
             case "org/javaos/kernel/mem/UnsafeMemory.bssBase()J" -> pushLong(emitter, PMM_BITMAP_VADDR);
             case "org/javaos/kernel/boot/LimineBoot.getHhdmOffset()J" -> {
                 emitter.movRaxImm64(KERNEL_LIMINE_VADDR + LimineProtocol.HHDM_RESPONSE_PTR_OFFSET);
-                emitter.emitBytes(0x48, 0x8B, 0x00);       // response ptr
-                emitter.emitBytes(0x48, 0x85, 0xC0);       // test rax, rax
-                emitter.emitBytes(0x74, 0x04);             // jz zero (+4)
-                emitter.emitBytes(0x48, 0x8B, 0x40, 0x08); // mov rax, [rax + 8] (offset)
+                emitter.emitBytes(0x48, 0x8B, 0x00);
+                emitter.emitBytes(0x48, 0x85, 0xC0);
+                emitter.emitBytes(0x74, 0x04);
+                emitter.emitBytes(0x48, 0x8B, 0x40, 0x08);
                 emitter.pushRax();
             }
             case "org/javaos/kernel/boot/LimineBoot.getMemmapResponse()J" -> {
                 emitter.movRaxImm64(KERNEL_LIMINE_VADDR + LimineProtocol.MEMMAP_RESPONSE_PTR_OFFSET);
-                emitter.emitBytes(0x48, 0x8B, 0x00);       // response ptr
+                emitter.emitBytes(0x48, 0x8B, 0x00);
                 emitter.pushRax();
             }
             default -> {
-                // Real static Java method call across compiled classes
                 List<ParamSpec> params = parseParams(ref.descriptor());
                 if (params.size() > 6) {
                     throw new AotCompilationException("Call exceeds max 6 params: " + key);
                 }
                 for (int i = params.size() - 1; i >= 0; i--) {
                     emitter.popRax();
-                    if (params.get(i).isWide()) {
+                    if (params.get(i).is64Bit()) {
                         emitter.movArg64FromRax(i);
                     } else {
                         emitter.movArgFromEax(i);
                     }
                 }
                 int dispPos = emitter.callRel32(0);
-                namedCallFixups.add(new NamedCallTarget(dispPos, key));
-                if (ref.descriptor().endsWith(")I") || ref.descriptor().endsWith(")J")
-                        || ref.descriptor().endsWith(")Z")) {
-                    emitter.pushRax();
-                } else if (!ref.descriptor().endsWith(")V")) {
-                    throw new AotCompilationException("Unsupported return type in call: " + key);
-                }
+                ctx.namedCallFixups().add(new NamedCallTarget(dispPos, key));
+                pushReturnIfNeeded(emitter, ref.descriptor());
             }
         }
     }
 
-    private static boolean isIntrinsicMethod(String owner, String name, String desc) {
+    private static void pushReturnIfNeeded(X86Emitter emitter, String descriptor) {
+        if (descriptor.endsWith(")V")) {
+            return;
+        }
+        int close = descriptor.indexOf(')');
+        String ret = descriptor.substring(close + 1);
+        if (ret.equals("I") || ret.equals("J") || ret.equals("Z") || ret.equals("B")
+                || ret.equals("S") || ret.equals("C") || ret.startsWith("L") || ret.startsWith("[")) {
+            emitter.pushRax();
+        } else {
+            throw new AotCompilationException("Unsupported return type in call descriptor: " + descriptor);
+        }
+    }
+
+    private static long requireStaticFieldAddr(MemberRef fref, Map<String, Long> staticFields) {
+        String key = fref.owner() + "." + fref.name() + ":" + fref.descriptor();
+        Long addr = staticFields.get(key);
+        if (addr == null) {
+            throw new AotCompilationException("Unknown static field: " + key);
+        }
+        return addr;
+    }
+
+    private static int resolveFieldOffset(MemberRef fref, Map<String, ClassMetadata> metadataMap) {
+        ClassMetadata meta = metadataMap.get(fref.owner());
+        if (meta == null) {
+            throw new AotCompilationException("Unknown class for field access: " + fref.owner());
+        }
+        return meta.resolveField(fref.name(), fref.descriptor()).byteOffset();
+    }
+
+    private static boolean isIntrinsicOwner(String owner) {
         return owner.equals("org/javaos/kernel/io/Serial")
                 || owner.equals("org/javaos/kernel/io/PortIo")
                 || owner.equals("org/javaos/kernel/cpu/Cpu")
@@ -637,17 +1004,12 @@ public final class JAotCompiler {
                 || owner.equals("org/javaos/kernel/boot/LimineBoot");
     }
 
-    private static void emitLdc(
-            ClassFile cf,
-            int index,
-            X86Emitter emitter,
-            ByteArrayOutputStream rodata,
-            Map<String, Long> stringPool) {
+    private static void emitLdc(ClassFile cf, int index, CompilationContext ctx) {
         ClassFile.Entry entry = cf.constantPool().getEntry(index);
         if (entry instanceof ClassFile.StringRef) {
-            pushLong(emitter, internString(rodata, stringPool, cf.constantPool().getString(index)));
+            pushLong(ctx.emitter(), internString(ctx.rodata(), ctx.stringPool(), cf.constantPool().getString(index)));
         } else if (entry instanceof ClassFile.IntegerEntry) {
-            pushInt(emitter, cf.constantPool().getInteger(index));
+            pushInt(ctx.emitter(), cf.constantPool().getInteger(index));
         } else {
             throw new AotCompilationException("Unsupported ldc constant pool entry at #" + index + ": " + entry);
         }
@@ -684,8 +1046,8 @@ public final class JAotCompiler {
     }
 
     private static void emitBinaryOp(X86Emitter emitter, Consumer<X86Emitter> op) {
-        emitter.popRcx(); // right operand
-        emitter.popRax(); // left operand
+        emitter.popRcx();
+        emitter.popRax();
         op.accept(emitter);
         emitter.pushRax();
     }
@@ -700,6 +1062,16 @@ public final class JAotCompiler {
         return pc + 2;
     }
 
+    private static int emitIfNull(
+            byte[] code, int pc, int instrPc, int condOp2, X86Emitter emitter, List<BranchFixup> fixups) {
+        requireBytes(code, pc, 2, condOp2);
+        int targetBc = instrPc + readS16(code, pc);
+        emitter.popRax();
+        emitter.emitBytes(0x48, 0x85, 0xC0);
+        fixups.add(new BranchFixup(emitter.jccRel32(condOp2, 0), targetBc));
+        return pc + 2;
+    }
+
     private static int emitIfCmp(
             byte[] code, int pc, int instrPc, int condOp2, X86Emitter emitter, List<BranchFixup> fixups) {
         requireBytes(code, pc, 2, condOp2);
@@ -707,6 +1079,17 @@ public final class JAotCompiler {
         emitter.popRcx();
         emitter.popRax();
         emitter.cmpEaxEcx();
+        fixups.add(new BranchFixup(emitter.jccRel32(condOp2, 0), targetBc));
+        return pc + 2;
+    }
+
+    private static int emitIfCmp64(
+            byte[] code, int pc, int instrPc, int condOp2, X86Emitter emitter, List<BranchFixup> fixups) {
+        requireBytes(code, pc, 2, condOp2);
+        int targetBc = instrPc + readS16(code, pc);
+        emitter.popRcx();
+        emitter.popRax();
+        emitter.emitBytes(0x48, 0x39, 0xC8);
         fixups.add(new BranchFixup(emitter.jccRel32(condOp2, 0), targetBc));
         return pc + 2;
     }
@@ -725,8 +1108,29 @@ public final class JAotCompiler {
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
             switch (c) {
-                case 'I', 'Z', 'B', 'S', 'C' -> params.add(new ParamSpec(false));
-                case 'J' -> params.add(new ParamSpec(true));
+                case 'I', 'Z', 'B', 'S', 'C' -> params.add(new ParamSpec(false, 1));
+                case 'J' -> params.add(new ParamSpec(true, 2));
+                case 'L' -> {
+                    int semi = raw.indexOf(';', i);
+                    if (semi < 0) {
+                        throw new AotCompilationException("Unterminated object descriptor: " + descriptor);
+                    }
+                    params.add(new ParamSpec(true, 1));
+                    i = semi;
+                }
+                case '[' -> {
+                    while (i < raw.length() && raw.charAt(i) == '[') {
+                        i++;
+                    }
+                    if (i < raw.length() && raw.charAt(i) == 'L') {
+                        int semi = raw.indexOf(';', i);
+                        if (semi < 0) {
+                            throw new AotCompilationException("Unterminated array descriptor: " + descriptor);
+                        }
+                        i = semi;
+                    }
+                    params.add(new ParamSpec(true, 1));
+                }
                 default -> throw new AotCompilationException(
                         "Unsupported parameter type '" + c + "' in descriptor " + descriptor);
             }
@@ -759,9 +1163,22 @@ public final class JAotCompiler {
         }
     }
 
-    private record ParamSpec(boolean isWide) {
+    private record ParamSpec(boolean is64Bit, int slotWidth) {
     }
 
     private record BranchFixup(int dispOffset, int targetBc) {
+    }
+
+    private record CompilationContext(
+            Map<String, ClassMetadata> metadataMap,
+            Map<String, Long> vtableAddrs,
+            Map<String, Long> staticFieldAddrs,
+            Map<String, Integer> routineOffsets,
+            long crlfAddr,
+            X86Emitter emitter,
+            ByteArrayOutputStream rodata,
+            Map<String, Long> stringPool,
+            List<Rel32Patch> patches,
+            List<NamedCallTarget> namedCallFixups) {
     }
 }

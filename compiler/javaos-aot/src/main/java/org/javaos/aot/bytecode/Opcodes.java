@@ -7,6 +7,7 @@ public final class Opcodes {
 
     // Constants
     public static final int NOP = 0x00;
+    public static final int ACONST_NULL = 0x01;
     public static final int ICONST_M1 = 0x02;
     public static final int ICONST_0 = 0x03;
     public static final int ICONST_1 = 0x04;
@@ -25,6 +26,7 @@ public final class Opcodes {
     // Local loads
     public static final int ILOAD = 0x15;
     public static final int LLOAD = 0x16;
+    public static final int ALOAD = 0x19;
     public static final int ILOAD_0 = 0x1A;
     public static final int ILOAD_1 = 0x1B;
     public static final int ILOAD_2 = 0x1C;
@@ -33,10 +35,18 @@ public final class Opcodes {
     public static final int LLOAD_1 = 0x1F;
     public static final int LLOAD_2 = 0x20;
     public static final int LLOAD_3 = 0x21;
+    public static final int ALOAD_0 = 0x2A;
+    public static final int ALOAD_1 = 0x2B;
+    public static final int ALOAD_2 = 0x2C;
+    public static final int ALOAD_3 = 0x2D;
+    public static final int IALOAD = 0x2E;
+    public static final int LALOAD = 0x2F;
+    public static final int BALOAD = 0x33;
 
     // Local stores
     public static final int ISTORE = 0x36;
     public static final int LSTORE = 0x37;
+    public static final int ASTORE = 0x3A;
     public static final int ISTORE_0 = 0x3B;
     public static final int ISTORE_1 = 0x3C;
     public static final int ISTORE_2 = 0x3D;
@@ -45,6 +55,13 @@ public final class Opcodes {
     public static final int LSTORE_1 = 0x40;
     public static final int LSTORE_2 = 0x41;
     public static final int LSTORE_3 = 0x42;
+    public static final int ASTORE_0 = 0x4B;
+    public static final int ASTORE_1 = 0x4C;
+    public static final int ASTORE_2 = 0x4D;
+    public static final int ASTORE_3 = 0x4E;
+    public static final int IASTORE = 0x4F;
+    public static final int LASTORE = 0x50;
+    public static final int BASTORE = 0x54;
 
     // Operand stack manipulation
     public static final int POP = 0x57;
@@ -102,6 +119,8 @@ public final class Opcodes {
     public static final int IF_ICMPGE = 0xA2;
     public static final int IF_ICMPGT = 0xA3;
     public static final int IF_ICMPLE = 0xA4;
+    public static final int IF_ACMPEQ = 0xA5;
+    public static final int IF_ACMPNE = 0xA6;
 
     // Unconditional jump
     public static final int GOTO = 0xA7;
@@ -109,8 +128,20 @@ public final class Opcodes {
     // Returns & invocations
     public static final int IRETURN = 0xAC;
     public static final int LRETURN = 0xAD;
+    public static final int ARETURN = 0xB0;
     public static final int RETURN = 0xB1;
+    public static final int GETSTATIC = 0xB2;
+    public static final int PUTSTATIC = 0xB3;
+    public static final int GETFIELD = 0xB4;
+    public static final int PUTFIELD = 0xB5;
+    public static final int INVOKEVIRTUAL = 0xB6;
+    public static final int INVOKESPECIAL = 0xB7;
     public static final int INVOKESTATIC = 0xB8;
+    public static final int NEW = 0xBB;
+    public static final int NEWARRAY = 0xBC;
+    public static final int ARRAYLENGTH = 0xBE;
+    public static final int IFNULL = 0xC6;
+    public static final int IFNONNULL = 0xC7;
 
     private Opcodes() {
     }

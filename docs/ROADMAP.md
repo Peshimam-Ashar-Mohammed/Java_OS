@@ -22,8 +22,8 @@ Status values used across this document:
 | 3 | J-AOT Compiler Prototype | `In Progress` | `compiler/javaos-aot` (locals, ALU, loops, branches, static calls — 6 tests) |
 | 4 | First Native Kernel Boot | `Tested` | `boot/`, `kernel/j-core`, `tools/image-builder`, `scripts/boot-smoke-test.ps1` |
 | 5 | Kernel Foundations | `Tested` | `kernel/j-core` (GDT, TSS/IST1, 32 per-vector stubs, 256-gate IDT, `#BP` & `#PF` verified in QEMU) |
-| 6 | Memory Management | `In Progress` | `memory/j-memory` + live `BareMetalPmm` & `BareMetalVmm` verified in QEMU (heap/guard pages next) |
-| 7 | JVM-X Runtime | `Planned` | `runtime/`, `memory/` |
+| 6 | Memory Management | `Tested` | `memory/j-memory` + live `BareMetalPmm`, `BareMetalVmm`, and `JHeap` (guard pages + slab + free-list) verified in QEMU |
+| 7 | JVM-X Runtime | `In Progress` | `runtime/jvm-x` + live objects, arrays, fields & vtable dispatch verified in QEMU (GC & core libs next) |
 | 8 | Scheduling and Processes | `Planned` | `scheduler/`, `kernel/`, `memory/` |
 | 9 | Hardware Drivers | `Planned` | `drivers/` |
 | 10 | Filesystem | `Planned` | `filesystem/`, `drivers/` |
@@ -129,7 +129,7 @@ Status values used across this document:
 
 ## Phase 6: Memory Management
 
-**Status:** `In Progress`
+**Status:** `Tested`
 
 - **Objectives:** Build safe physical, virtual, and heap memory management without external C libraries.
 - **Tasks:**
@@ -146,7 +146,7 @@ Status values used across this document:
 
 ## Phase 7: JVM-X Runtime
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 - **Objectives:** Design and implement the first operational version of **JVM-X** on top of J-Core.
 - **Tasks:**

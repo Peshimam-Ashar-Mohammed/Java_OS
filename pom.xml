@@ -39,6 +39,7 @@
     <!-- Only implemented/active Maven modules are registered here. -->
     <modules>
         <module>elf/javaos-elf</module>
+        <module>runtime/jvm-x</module>
         <module>compiler/javaos-aot</module>
         <module>memory/j-memory</module>
         <module>kernel/j-core</module>

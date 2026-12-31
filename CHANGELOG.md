@@ -4,6 +4,18 @@ All notable changes to JavaOS (**J-Core**) are documented in this file.
 
 ## [Unreleased]
 
+### Added — Phase 7: JVM-X Foundations & Kernel Heap (v0.4)
+- **JVM-X Module (`runtime/jvm-x`):** Independent Maven module (no `javaos-aot` dependency) defining canonical 16-byte `ObjectHeader`, `ArrayType`, `ClassMetadata` (inherited field offsets + vtable override slot preservation), and `RuntimeErrorCode` (2 JUnit 5 tests).
+- **J-Heap (`kernel/j-core/mem/JHeap.java`):** Bare-metal 256 KiB kernel heap backed by live `BareMetalPmm` + `BareMetalVmm`, bounded by unmapped leading (`0xA0000000`) and trailing (`0xA0041000`) 4 KiB guard pages, with 32/64/128/256B slab allocator, first-fit splitting free-list allocator, bump backing region, and double-free rejection.
+- **J-AOT Objects, Arrays, Fields & Polymorphism (`compiler/javaos-aot`):**
+  - Parsed class `fields` table (`ClassFile.FieldInfo`) and `FieldRef` resolution.
+  - Added `aconst_null`, `aload*`, `astore*`, `areturn`, `ifnull`, `ifnonnull`, `if_acmpeq`, `if_acmpne`, `new`, `invokespecial`, `invokevirtual` (dynamic `.data` vtable dispatch), `getfield`, `putfield`, `getstatic`, `putstatic`, `newarray`, `arraylength`, `iaload/iastore`, `laload/lastore`, `baload/bastore`.
+  - Emitted automatic runtime traps (`NullPointerException`, `ArrayIndexOutOfBoundsException`, `NegativeArraySizeException`, `OutOfMemoryError`).
+  - Fixed reference parameter slot width (`ParamSpec(is64Bit, slotWidth)` — `1` JVM local slot for object/array refs, `2` for `long`).
+- **Live QEMU Verification (`Counter`, `DoubleCounter`, `int[]`, `JHeap`):**
+  - `mvn --batch-mode clean test` passes **42/42** JUnit 5 tests across 6 modules.
+  - `scripts/boot-smoke-test.ps1` passes all **11** COM1 markers on native Windows QEMU 11.2.0 (`[HEAP] init=0 totalKiB=256 guardLow=0 guardHigh=0`, `[HEAP] free=0 dblReject=-2 reuse=OK slabs=1 dblCount=2`, `[ARR] len=5 sum=150`, `[JVMX] a=11 b=12 created=2`, `[PF] demandPage=OK`).
+
 ### Added — Phase 6: CPU Exception Architecture & Bare-Metal Memory Management (v0.3)
 - **CPU Exceptions & 64-bit TSS (`compiler/javaos-aot`, `kernel/j-core`):**
   - Added 16-byte 64-bit TSS descriptor in GDT (`0x28`/`0x30`), `ltr 0x28`, and 104-byte TSS with `IST1` pointing to a dedicated 16 KiB `#DF` stack in `.bss`.

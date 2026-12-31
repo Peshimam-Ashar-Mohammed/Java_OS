@@ -1,6 +1,6 @@
 # Kernel (`kernel/`)
 
-**Status:** `Tested` (Phase 6 verified live in native Windows QEMU 11.2.0: 64-bit TSS/IST1, 32 normalized per-vector stubs, `#BP` resume, `#PF` demand paging, bare-metal PMM & 4-level VMM)
+**Status:** `Tested` (Phase 7 verified live in native Windows QEMU 11.2.0: TSS/IST1, 32 stubs, `#BP`/`#PF`, PMM, 4-level VMM, J-Heap, `int[]` arrays, `Counter`/`DoubleCounter` polymorphic objects)
 
 This directory contains **J-Core**, the independent x86_64 native operating system kernel for JavaOS.
 

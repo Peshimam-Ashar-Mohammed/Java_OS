@@ -1,38 +1,34 @@
 # Java Runtime (`runtime/`)
 
-**Status:** `Planned`
+**Status:** `In Progress` (`jvm-x` metadata/object model implemented & tested; live objects, arrays & vtable dispatch verified in QEMU)
 
-This directory will contain **JVM-X**, the Java execution environment designed to run on top of the J-Core kernel.
+This directory contains **JVM-X**, the independent Java runtime specification and metadata layer for JavaOS.
 
-## Purpose
+## Submodules
 
-JVM-X is distinct from J-AOT:
+| Path | Artifact ID | Status | Description |
+| :--- | :--- | :--- | :--- |
+| `jvm-x/` | `org.javaos:javaos-jvmx` | `Tested` | Canonical 16-byte `ObjectHeader`, `ArrayType`, `ClassMetadata` (inherited fields & vtable slots), and `RuntimeErrorCode`. |
 
-- **J-AOT** runs on the development host and compiles a freestanding Java subset ahead of time into x86_64 machine code for the kernel.
-- **JVM-X** runs inside JavaOS (on top of J-Core and memory management) to provide managed Java execution for OS services, user programs, and desktop components.
+## Object Header Layout (16 bytes)
 
-The kernel does **not** require JVM-X to boot.
+```text
++0x00 (8B): vtableOrClassPtr  (per-class vtable address for instances; 0xFFFF0000|atype tag for arrays)
++0x08 (8B): markWord          (bits 0..1 GC state, bit 2 array flag, bits 32..63 array length)
+```
 
-## Planned Responsibilities (Phase 7)
+## Independence
 
-- Object representation and allocation model.
-- Minimal core class library subset tailored for JavaOS.
-- Execution model (bytecode interpreter and/or integration with ahead-of-time compiled modules).
-- Garbage collection design appropriate for bare-metal constraints.
-- Exception dispatch and runtime safety checks.
+`javaos-jvmx` has **zero** dependency on `javaos-aot`. J-AOT consumes `javaos-jvmx` to stay strictly aligned with the runtime's object layout, array sizing, and vtable slot rules.
 
-## Dependencies
+## Planned Next
 
-- `kernel/` (CPU traps, kernel services)
-- `memory/` (physical frame allocator, virtual memory, kernel heap)
-
-## Note
-
-This directory is currently documentation-only and is not yet registered as a Maven module. No runtime source code exists yet.
+- Tracing garbage collector (mark-and-sweep) backed by `J-Heap`.
+- `java.lang.String` and minimal core class library subset.
+- Runtime bytecode interpreter for dynamically loaded classes.
 
 ## Related Documentation
 
 - [Java Runtime Strategy](../docs/JAVA_RUNTIME.md)
 - [Architecture](../docs/ARCHITECTURE.md)
-- [Memory Management](../docs/MEMORY_MANAGEMENT.md)
 - [Roadmap](../docs/ROADMAP.md)
