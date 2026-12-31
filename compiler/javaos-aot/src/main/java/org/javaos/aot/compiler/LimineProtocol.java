@@ -14,7 +14,8 @@ import java.nio.ByteOrder;
  *   0x20 (24B): LIMINE_BASE_REVISION(N)
  *   0x38 (48B): limine_hhdm_request   (response pointer at offset 0x60)
  *   0x68 (48B): limine_memmap_request (response pointer at offset 0x90)
- *   0x98 (16B): LIMINE_REQUESTS_END_MARKER
+ *   0x98 (48B): limine_rsdp_request   (response pointer at offset 0xC0)
+ *   0xC8 (16B): LIMINE_REQUESTS_END_MARKER
  * </pre>
  */
 public final class LimineProtocol {
@@ -41,6 +42,10 @@ public final class LimineProtocol {
     private static final long MEMMAP_2 = 0x67cf3d9d378a806fL;
     private static final long MEMMAP_3 = 0xe304acdfc50c3c62L;
 
+    // LIMINE_RSDP_REQUEST_ID
+    private static final long RSDP_2 = 0xc5e77b6b397e7b43L;
+    private static final long RSDP_3 = 0x27637845accdcf3cL;
+
     // LIMINE_REQUESTS_END_MARKER (2 x uint64)
     private static final long END_0 = 0xadc0e0531bb10d03L;
     private static final long END_1 = 0x9572709f31764c62L;
@@ -51,6 +56,9 @@ public final class LimineProtocol {
     /** Byte offset of {@code limine_memmap_request.response} within {@code .limine_requests}. */
     public static final int MEMMAP_RESPONSE_PTR_OFFSET = 0x90;
 
+    /** Byte offset of {@code limine_rsdp_request.response} within {@code .limine_requests}. */
+    public static final int RSDP_RESPONSE_PTR_OFFSET = 0xC0;
+
     /** Byte offset of {@code LIMINE_REQUESTS_START_MARKER}. */
     public static final int START_MARKER_OFFSET = 0x00;
 
@@ -58,7 +66,7 @@ public final class LimineProtocol {
     public static final int BASE_REVISION_VALUE_OFFSET = 0x30;
 
     /** Total serialized size in bytes of the requests section. */
-    public static final int SECTION_SIZE = 0xA8;
+    public static final int SECTION_SIZE = 0xD8;
 
     private LimineProtocol() {
     }
@@ -97,7 +105,15 @@ public final class LimineProtocol {
         buf.putLong(0L);
         buf.putLong(0L);
 
-        // 0x98: End marker
+        // 0x98: RSDP request (revision = 0, response = NULL)
+        buf.putLong(COMMON_0);
+        buf.putLong(COMMON_1);
+        buf.putLong(RSDP_2);
+        buf.putLong(RSDP_3);
+        buf.putLong(0L);
+        buf.putLong(0L);
+
+        // 0xC8: End marker
         buf.putLong(END_0);
         buf.putLong(END_1);
 

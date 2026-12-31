@@ -3,7 +3,6 @@ package org.javaos.kernel.task;
 import org.javaos.kernel.interrupt.ApicTimer;
 import org.javaos.kernel.interrupt.Interrupts;
 import org.javaos.kernel.interrupt.LocalApic;
-import org.javaos.kernel.io.Serial;
 import org.javaos.kernel.mem.UnsafeMemory;
 
 /**
@@ -139,15 +138,6 @@ public final class Scheduler {
             UnsafeMemory.writeLong(s + TaskLayout.SCHED_CURRENT_ID, nextId);
             long nextSwitchCount = UnsafeMemory.readLong(s + TaskLayout.SCHED_SWITCH_COUNT) + 1L;
             UnsafeMemory.writeLong(s + TaskLayout.SCHED_SWITCH_COUNT, nextSwitchCount);
-            if (nextSwitchCount <= 12L) {
-                Serial.print("[SW]   t=");
-                Serial.printUInt64(ApicTimer.ticks());
-                Serial.print(" ");
-                Serial.printInt(curId);
-                Serial.print("->");
-                Serial.printInt(nextId);
-                Serial.println("");
-            }
             nextRsp = UnsafeMemory.readLong(nextTcb + TaskLayout.TCB_SAVED_RSP);
         }
 

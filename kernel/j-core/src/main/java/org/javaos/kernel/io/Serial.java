@@ -35,4 +35,9 @@ public final class Serial {
     public static void printHex64(long value) {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
+
+    /** Writes a single ASCII byte (low 8 bits) directly to COM1 (0x3F8). */
+    public static void putChar(int ch) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
 }

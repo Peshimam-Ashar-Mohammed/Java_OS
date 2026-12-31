@@ -148,3 +148,20 @@ This log documents major architectural choices for JavaOS, their context, reason
 - **Consequences:**
   - Verified live in native Windows QEMU 11.2.0: 3 compute-bound tasks (`AlphaTask`, `BetaTask`, `GammaTask`) run with `IF=1` and zero voluntary yields, are asynchronously preempted across 14 ticks / 14 switches / 11 preemptions (`unexp=0 spur=0`), produce exact arithmetic results, and terminate cleanly (`state=4`).
   - *Limitations:* Single-core (BSP) only; no SMP/IPI, no blocking sleep/wait queues wired to IPC yet, no dynamic task reclamation/stack freeing after termination, and fixed `MAX_TASKS = 8`.
+
+---
+
+## ADR-014: ACPI/IOAPIC Routing, Interactive PS/2 Console, IPC, and J-Shell (Phase 9)
+
+- **Status:** Accepted (Implemented & QEMU-verified)
+- **Context:** Phase 9 turns JavaOS from a batch demonstration into an interactive OS with real hardware IRQ routing, keyboard/serial input, blocking IPC/synchronization, and a live shell.
+- **Decision:**
+  1. **Limine RSDP + Dedicated ACPI Window (`AcpiMadt`):** Added `LIMINE_RSDP_REQUEST_ID` to `LimineProtocol` (`SECTION_SIZE = 0xD8`, response pointer at `0xC0`). Because Limine base revision 3 does not guarantee `ACPI_RECLAIMABLE` / `ACPI_NVS` pages are mapped present inside HHDM, `AcpiMadt` maps 8 KiB read-only+NX slots inside a dedicated virtual window (`0xFFFF_FFFF_B010_0000`) covering RSDP, XSDT/RSDT, and MADT.
+  2. **I/O APIC Routing (`IoApic`):** Discovers IOAPIC physical address (`0xFEC00000` on QEMU q35), maps it uncacheable at `0xFFFF_FFFF_B000_1000`, masks all redirection pins, and routes MADT-resolved IRQ1 → IDT vector `33` (`0x21`) and IRQ4 → IDT vector `36` (`0x24`).
+  3. **Input Drivers (`Keyboard`, `SerialRx`):** PS/2 Set 1 scancode decoding (make/break, Shift/Ctrl/CapsLock, extended `0xE0` arrows) + COM1 UART RX IRQ4 both push into a shared 256-byte ring buffer and wake blocked reader tasks using a race-closed `cli; if (BLOCKED) { sti; hlt; }` sequence.
+  4. **Blocking IPC (`WaitQueue`, `KernelMutex`, `KernelSemaphore`, `MessageChannel`):** Built on `JHeap` objects synchronized with `Interrupts.enterCritical()`/`exitCritical()` and integrated with `TaskManager` `BLOCKED`/`READY` states. Background `ProducerTask` and `ConsumerTask` exchange messages continuously without writing to the shell console.
+  5. **J-Console & J-Shell:** Provides echo, Backspace/Left/Right editing, Ctrl+L clear, ANSI arrow support, and a 4-entry `.bss` history buffer. Implements 11 live commands (`help`, `clear`, `info`, `tasks`, `ps`, `mem`, `uptime`, `echo`, `ipc`, `reboot`, `shutdown`) with zero `java.base` string dependency.
+  6. **J-AOT additions:** Added `I2B`/`I2C`/`I2S`, `PortIo.outWord`, `Serial.putChar`, `LimineBoot.getRsdpResponse`, and IDT stubs for vectors `33` and `36`.
+- **Consequences:**
+  - Verified live in native Windows QEMU 11.2.0 using real PS/2 `sendkey` hardware scancodes (`kbdIrq=92`, `unexp=0`, `spur=0`), exact IPC accounting (`sent=152 recv=152 sum=11628`), live task state (`BLOCKED`/`RUNNING`/`READY`), backspace editing, and clean ACPI `shutdown`.
+  - *Limitations:* Single-core BSP only; no VGA/framebuffer text console yet (output is on COM1 serial); US-QWERTY layout only; no filesystem or dynamic command loading yet.

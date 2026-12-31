@@ -4,6 +4,21 @@ All notable changes to JavaOS (**J-Core**) are documented in this file.
 
 ## [Unreleased]
 
+### Added — Phase 9: Interactive JavaOS (v0.6)
+- **ACPI & I/O APIC (`kernel/j-core/interrupt/`):**
+  - Added Limine RSDP request (`LimineProtocol.SECTION_SIZE = 0xD8`, `LimineBoot.getRsdpResponse()`).
+  - `AcpiMadt`: discovers RSDP v1/v2 → XSDT/RSDT → MADT (`"APIC"`) via a dedicated read-only+NX ACPI mapping window (`0xFFFF_FFFF_B010_0000`), extracting IOAPIC phys/ID/GSI base and MADT ISOs.
+  - `IoApic`: maps IOAPIC uncacheable (`0xFFFF_FFFF_B000_1000`), masks all pins, routes IRQ1 → vector `33` and IRQ4 → vector `36`.
+- **Drivers (`kernel/j-core/driver/`):**
+  - `Keyboard`: i8042 init, PS/2 Set 1 decoder (Shift, Ctrl, CapsLock, release bit, `0xE0` arrows), 256-byte ring buffer, and race-free blocking wakeup.
+  - `SerialRx`: interrupt-driven COM1 RX IRQ4 feeding the same console input ring buffer.
+- **IPC & Synchronization (`kernel/j-core/ipc/`):**
+  - Implemented `WaitQueue`, `KernelMutex`, `KernelSemaphore`, `MessageChannel`, `IpcHub`, and background `ProducerTask` / `ConsumerTask`.
+- **Interactive Console & Shell (`kernel/j-core/console/`):**
+  - `Console`: line editing (Backspace, Left/Right, Ctrl+L), ANSI escape decoding, and 4-entry `.bss` history buffer (Up/Down).
+  - `Shell` & `ShellTask`: live `help`, `clear`, `info`, `tasks`, `ps`, `mem`, `uptime`, `echo`, `ipc`, `reboot`, and `shutdown` commands.
+- **Verification:** `scripts/boot-smoke-test.ps1` boots in native Windows QEMU 11.2.0 and injects real PS/2 `sendkey` hardware scancodes through IOAPIC IRQ1, passing all **20/20** markers (`kbdIrq=92`, `sent=152 recv=152 sum=11628`, `unexp=0 spur=0`, backspace editing, and clean `shutdown`).
+
 ### Added — Phase 8: Hardware Interrupts & Preemptive Multitasking (v0.5)
 - **J-Interrupts & J-Timer (`kernel/j-core/interrupt/`):**
   - `Interrupts`: legacy dual 8259A PIC remap/mask (`0x20`/`0x28`, mask `0xFF`), atomic `enterCritical`/`exitCritical`, safe `onUnexpectedIrq` (vectors `33..254`, sends EOI) and `onSpuriousIrq` (vector `255`, no EOI).

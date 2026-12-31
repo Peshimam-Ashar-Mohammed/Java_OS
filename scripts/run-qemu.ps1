@@ -21,6 +21,8 @@
 param(
     [switch]$DebugGdb,
     [switch]$Headless,
+    [switch]$InteractiveSerial,
+    [int]$MonitorPort = 0,
     [int]$TimeoutSeconds = 0
 )
 
@@ -75,18 +77,20 @@ if ($nativeQemu) {
     $espDrive  = $tmpEsp -replace '\\', '/'
     $logDrive  = $logFile -replace '\\', '/'
 
+    $serialArg = if ($InteractiveSerial) { "stdio" } else { "file:$logDrive" }
     $qemuArgs = @(
         "-machine", "q35",
         "-cpu", "qemu64",
         "-m", "256M",
         "-drive", "if=pflash,format=raw,readonly=on,file=$ovmfDrive",
         "-drive", "format=raw,file=fat:rw:$espDrive",
-        "-serial", "file:$logDrive",
+        "-serial", $serialArg,
         "-no-reboot",
         "-no-shutdown"
     )
     if ($Headless) { $qemuArgs += @("-display", "none") }
     if ($DebugGdb) { $qemuArgs += @("-s", "-S") }
+    if ($MonitorPort -gt 0) { $qemuArgs += @("-monitor", "tcp:127.0.0.1:$MonitorPort,server,nowait") }
 
     Write-Host ""
     Write-Host "=== Launching JavaOS in Native Windows QEMU ===" -ForegroundColor Magenta

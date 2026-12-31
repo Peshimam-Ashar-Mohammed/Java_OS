@@ -38,26 +38,38 @@ try {
     $pmmClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\mem\BareMetalPmm.class"
     $vmmClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\mem\BareMetalVmm.class"
     $heapClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\mem\JHeap.class"
-    $ctrClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\runtime\Counter.class"
-    $dctrClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\runtime\DoubleCounter.class"
     $irqClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\Interrupts.class"
     $apicClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\LocalApic.class"
     $timerClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\ApicTimer.class"
+    $acpiClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\AcpiMadt.class"
+    $ioapicClass = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\IoApic.class"
+    $kbdClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\driver\Keyboard.class"
+    $srxClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\driver\SerialRx.class"
+    $wqClass     = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\WaitQueue.class"
+    $mtxClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\KernelMutex.class"
+    $semClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\KernelSemaphore.class"
+    $chanClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\MessageChannel.class"
+    $hubClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\IpcHub.class"
+    $prodClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\ProducerTask.class"
+    $consClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\ipc\ConsumerTask.class"
+    $conClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\console\Console.class"
+    $shellClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\console\Shell.class"
+    $shTaskClass = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\console\ShellTask.class"
     $bodyClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\KernelTaskBody.class"
     $taskMgrCls  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\TaskManager.class"
     $schedClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\Scheduler.class"
-    $alphaClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\AlphaTask.class"
-    $betaClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\BetaTask.class"
-    $gammaClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\GammaTask.class"
     $limineEfi   = Join-Path $repoRoot "boot\limine\v12.12.0\limine-binary\BOOTX64.EFI"
     $buildDir    = Join-Path $repoRoot "build"
     $kernelElf   = Join-Path $buildDir "kernel.elf"
     $espDir      = Join-Path $buildDir "esp"
 
     $kernelClasses = @(
-        $entryClass, $pmmClass, $vmmClass, $heapClass, $ctrClass, $dctrClass,
-        $irqClass, $apicClass, $timerClass, $bodyClass, $taskMgrCls, $schedClass,
-        $alphaClass, $betaClass, $gammaClass
+        $entryClass, $pmmClass, $vmmClass, $heapClass,
+        $irqClass, $apicClass, $timerClass, $acpiClass, $ioapicClass,
+        $kbdClass, $srxClass,
+        $wqClass, $mtxClass, $semClass, $chanClass, $hubClass, $prodClass, $consClass,
+        $conClass, $shellClass, $shTaskClass,
+        $bodyClass, $taskMgrCls, $schedClass
     )
     foreach ($required in @($elfClasses, $jvmxClasses, $aotClasses, $imgClasses) + $kernelClasses) {
         if (-not (Test-Path -LiteralPath $required)) {

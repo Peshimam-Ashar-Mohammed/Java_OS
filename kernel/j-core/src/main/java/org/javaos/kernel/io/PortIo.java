@@ -17,4 +17,9 @@ public final class PortIo {
     public static int inByte(int port) {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
+
+    /** Writes a 16-bit word to the specified I/O port ({@code out dx, ax}). */
+    public static void outWord(int port, int value) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
 }

@@ -17,4 +17,9 @@ public final class LimineBoot {
     public static long getMemmapResponse() {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
+
+    /** Returns pointer to {@code struct limine_rsdp_response}, or 0 if unavailable. */
+    public static long getRsdpResponse() {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
 }

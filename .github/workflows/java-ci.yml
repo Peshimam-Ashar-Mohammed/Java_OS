@@ -47,14 +47,23 @@ jobs:
             kernel/j-core/target/classes/org/javaos/kernel/mem/BareMetalPmm.class \
             kernel/j-core/target/classes/org/javaos/kernel/mem/BareMetalVmm.class \
             kernel/j-core/target/classes/org/javaos/kernel/mem/JHeap.class \
-            kernel/j-core/target/classes/org/javaos/kernel/runtime/Counter.class \
-            kernel/j-core/target/classes/org/javaos/kernel/runtime/DoubleCounter.class \
             kernel/j-core/target/classes/org/javaos/kernel/interrupt/Interrupts.class \
             kernel/j-core/target/classes/org/javaos/kernel/interrupt/LocalApic.class \
             kernel/j-core/target/classes/org/javaos/kernel/interrupt/ApicTimer.class \
+            kernel/j-core/target/classes/org/javaos/kernel/interrupt/AcpiMadt.class \
+            kernel/j-core/target/classes/org/javaos/kernel/interrupt/IoApic.class \
+            kernel/j-core/target/classes/org/javaos/kernel/driver/Keyboard.class \
+            kernel/j-core/target/classes/org/javaos/kernel/driver/SerialRx.class \
+            kernel/j-core/target/classes/org/javaos/kernel/ipc/WaitQueue.class \
+            kernel/j-core/target/classes/org/javaos/kernel/ipc/KernelMutex.class \
+            kernel/j-core/target/classes/org/javaos/kernel/ipc/KernelSemaphore.class \
+            kernel/j-core/target/classes/org/javaos/kernel/ipc/MessageChannel.class \
+            kernel/j-core/target/classes/org/javaos/kernel/ipc/IpcHub.class \
+            kernel/j-core/target/classes/org/javaos/kernel/ipc/ProducerTask.class \
+            kernel/j-core/target/classes/org/javaos/kernel/ipc/ConsumerTask.class \
+            kernel/j-core/target/classes/org/javaos/kernel/console/Console.class \
+            kernel/j-core/target/classes/org/javaos/kernel/console/Shell.class \
+            kernel/j-core/target/classes/org/javaos/kernel/console/ShellTask.class \
             kernel/j-core/target/classes/org/javaos/kernel/task/KernelTaskBody.class \
             kernel/j-core/target/classes/org/javaos/kernel/task/TaskManager.class \
-            kernel/j-core/target/classes/org/javaos/kernel/task/Scheduler.class \
-            kernel/j-core/target/classes/org/javaos/kernel/task/AlphaTask.class \
-            kernel/j-core/target/classes/org/javaos/kernel/task/BetaTask.class \
-            kernel/j-core/target/classes/org/javaos/kernel/task/GammaTask.class
+            kernel/j-core/target/classes/org/javaos/kernel/task/Scheduler.class

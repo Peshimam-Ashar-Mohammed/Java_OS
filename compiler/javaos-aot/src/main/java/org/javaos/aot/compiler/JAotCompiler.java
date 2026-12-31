@@ -58,6 +58,10 @@ public final class JAotCompiler {
             "org/javaos/kernel/mem/BareMetalVmm.handleTestPageFault(J)V";
     private static final String TIMER_CALLBACK_KEY =
             "org/javaos/kernel/task/Scheduler.onTimerTick(J)J";
+    private static final String KEYBOARD_IRQ_CALLBACK_KEY =
+            "org/javaos/kernel/driver/Keyboard.onIrq()V";
+    private static final String SERIAL_IRQ_CALLBACK_KEY =
+            "org/javaos/kernel/driver/SerialRx.onRxIrq()V";
     private static final String UNEXPECTED_IRQ_CALLBACK_KEY =
             "org/javaos/kernel/interrupt/Interrupts.onUnexpectedIrq()V";
     private static final String SPURIOUS_IRQ_CALLBACK_KEY =
@@ -127,6 +131,12 @@ public final class JAotCompiler {
         boolean hasTimerCallback = classFiles.stream().anyMatch(cf ->
                 cf.thisClassName().equals("org/javaos/kernel/task/Scheduler")
                         && cf.findMethod("onTimerTick", "(J)J").isPresent());
+        boolean hasKeyboardCallback = classFiles.stream().anyMatch(cf ->
+                cf.thisClassName().equals("org/javaos/kernel/driver/Keyboard")
+                        && cf.findMethod("onIrq", "()V").isPresent());
+        boolean hasSerialRxCallback = classFiles.stream().anyMatch(cf ->
+                cf.thisClassName().equals("org/javaos/kernel/driver/SerialRx")
+                        && cf.findMethod("onRxIrq", "()V").isPresent());
         boolean hasUnexpectedIrqCallback = classFiles.stream().anyMatch(cf ->
                 cf.thisClassName().equals("org/javaos/kernel/interrupt/Interrupts")
                         && cf.findMethod("onUnexpectedIrq", "()V").isPresent());
@@ -201,6 +211,10 @@ public final class JAotCompiler {
 
         int timerStubOff = KernelRuntimeEmitter.emitTimerIrqStub(
                 emitter, namedCallFixups, hasTimerCallback ? TIMER_CALLBACK_KEY : null);
+        int keyboardStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
+                emitter, namedCallFixups, hasKeyboardCallback ? KEYBOARD_IRQ_CALLBACK_KEY : null);
+        int serialStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
+                emitter, namedCallFixups, hasSerialRxCallback ? SERIAL_IRQ_CALLBACK_KEY : null);
         int unexpectedStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
                 emitter, namedCallFixups, hasUnexpectedIrqCallback ? UNEXPECTED_IRQ_CALLBACK_KEY : null);
         int spuriousStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
@@ -217,6 +231,8 @@ public final class JAotCompiler {
                 KERNEL_TEXT_VADDR,
                 stubOffsets,
                 KERNEL_TEXT_VADDR + timerStubOff,
+                KERNEL_TEXT_VADDR + keyboardStubOff,
+                KERNEL_TEXT_VADDR + serialStubOff,
                 KERNEL_TEXT_VADDR + unexpectedStubOff,
                 KERNEL_TEXT_VADDR + spuriousStubOff,
                 writeGateOff);
@@ -569,6 +585,21 @@ public final class JAotCompiler {
                     emitter.emitBytes(0x89, 0xC0);
                     emitter.pushRax();
                 }
+                case Opcodes.I2B -> {
+                    emitter.popRax();
+                    emitter.emitBytes(0x0F, 0xBE, 0xC0); // movsx eax, al
+                    emitter.pushRax();
+                }
+                case Opcodes.I2C -> {
+                    emitter.popRax();
+                    emitter.emitBytes(0x0F, 0xB7, 0xC0); // movzx eax, ax
+                    emitter.pushRax();
+                }
+                case Opcodes.I2S -> {
+                    emitter.popRax();
+                    emitter.emitBytes(0x0F, 0xBF, 0xC0); // movsx eax, ax
+                    emitter.pushRax();
+                }
                 // Primitive arrays (with mandatory null & bounds checks!)
                 case Opcodes.NEWARRAY -> {
                     requireBytes(code, pc, 1, opcode);
@@ -913,11 +944,20 @@ public final class JAotCompiler {
                 emitter.popRax();
                 emitter.callRel32(routineOffsets.get("writeHex64") - (emitter.position() + 5));
             }
+            case "org/javaos/kernel/io/Serial.putChar(I)V" -> {
+                emitter.popRax();
+                emitter.callRel32(routineOffsets.get("writeByte") - (emitter.position() + 5));
+            }
             case "org/javaos/kernel/io/PortIo.outByte(II)V" -> {
                 emitter.popRcx();
                 emitter.popRdx();
                 emitter.emitBytes(0x88, 0xC8);
                 emitter.outDxAl();
+            }
+            case "org/javaos/kernel/io/PortIo.outWord(II)V" -> {
+                emitter.popRax();       // value (low 16 bits in ax)
+                emitter.popRdx();       // port in dx
+                emitter.emitBytes(0x66, 0xEF); // out dx, ax
             }
             case "org/javaos/kernel/io/PortIo.inByte(I)I" -> {
                 emitter.popRdx();
@@ -1037,6 +1077,11 @@ public final class JAotCompiler {
             }
             case "org/javaos/kernel/boot/LimineBoot.getMemmapResponse()J" -> {
                 emitter.movRaxImm64(KERNEL_LIMINE_VADDR + LimineProtocol.MEMMAP_RESPONSE_PTR_OFFSET);
+                emitter.emitBytes(0x48, 0x8B, 0x00);
+                emitter.pushRax();
+            }
+            case "org/javaos/kernel/boot/LimineBoot.getRsdpResponse()J" -> {
+                emitter.movRaxImm64(KERNEL_LIMINE_VADDR + LimineProtocol.RSDP_RESPONSE_PTR_OFFSET);
                 emitter.emitBytes(0x48, 0x8B, 0x00);
                 emitter.pushRax();
             }

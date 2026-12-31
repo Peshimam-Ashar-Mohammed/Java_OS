@@ -100,6 +100,9 @@ public final class Opcodes {
     // Conversions
     public static final int I2L = 0x85;
     public static final int L2I = 0x88;
+    public static final int I2B = 0x91;
+    public static final int I2C = 0x92;
+    public static final int I2S = 0x93;
 
     // Long compare
     public static final int LCMP = 0x94;

@@ -39,6 +39,8 @@ public final class KernelRuntimeEmitter {
     public static final int TSS_SELECTOR = 0x28;
 
     public static final int TIMER_IRQ_VECTOR = 32;
+    public static final int KEYBOARD_IRQ_VECTOR = 33;
+    public static final int SERIAL_COM1_IRQ_VECTOR = 36;
     public static final int SPURIOUS_IRQ_VECTOR = 255;
 
     /** Virtual address of the dedicated demand-paging {@code #PF} self-test page. */
@@ -370,6 +372,35 @@ public final class KernelRuntimeEmitter {
             long unexpectedStubVaddr,
             long spuriousStubVaddr,
             int writeGateHelperOffset) {
+        emitLoadIdtRoutine(
+                emitter,
+                dataVaddr,
+                textVaddr,
+                stubOffsets,
+                timerStubVaddr,
+                unexpectedStubVaddr,
+                unexpectedStubVaddr,
+                unexpectedStubVaddr,
+                spuriousStubVaddr,
+                writeGateHelperOffset);
+    }
+
+    /**
+     * Emits {@code load_idt} with dedicated IDT interrupt gates for Local APIC timer (32),
+     * PS/2 keyboard IRQ1 (33), COM1 serial RX IRQ4 (36), safe unexpected stub (34, 35, 37..254),
+     * and APIC spurious vector (255).
+     */
+    public static void emitLoadIdtRoutine(
+            X86Emitter emitter,
+            long dataVaddr,
+            long textVaddr,
+            int[] stubOffsets,
+            long timerStubVaddr,
+            long keyboardStubVaddr,
+            long serialStubVaddr,
+            long unexpectedStubVaddr,
+            long spuriousStubVaddr,
+            int writeGateHelperOffset) {
 
         emitter.pushRax();
         emitter.pushRcx();
@@ -386,17 +417,11 @@ public final class KernelRuntimeEmitter {
             emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
         }
 
-        // Vector 32 (0x20): Local APIC Timer IRQ (IST=0, Interrupt Gate 0x8E clears IF on entry)
-        emitter.movRdiImm64(idtVaddr + (long) TIMER_IRQ_VECTOR * 16L);
-        emitter.movRaxImm64(timerStubVaddr);
-        emitter.emitBytes(0xB2, 0x00);                   // mov dl, 0
-        emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
-
-        // Vectors 33..254: Unexpected IRQ safe stub (222 entries)
-        emitter.movRdiImm64(idtVaddr + 33L * 16L);
+        // Fill vectors 32..254 initially with unexpected IRQ safe stub (223 entries)
+        emitter.movRdiImm64(idtVaddr + 32L * 16L);
         emitter.movRaxImm64(unexpectedStubVaddr);
         emitter.emitBytes(0xB2, 0x00);                   // mov dl, 0
-        emitter.emitBytes(0xB9, 222, 0, 0, 0);           // mov ecx, 222
+        emitter.emitBytes(0xB9, 223, 0, 0, 0);           // mov ecx, 223
         int loopIrq = emitter.position();
         emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
         emitter.emitBytes(0x48, 0x83, 0xC7, 16);         // add rdi, 16
@@ -404,10 +429,28 @@ public final class KernelRuntimeEmitter {
         int relIrq = loopIrq - (emitter.position() + 2);
         emitter.emitBytes(0x75, relIrq & 0xFF);          // jnz loopIrq
 
+        // Vector 32 (0x20): Local APIC Timer IRQ
+        emitter.movRdiImm64(idtVaddr + (long) TIMER_IRQ_VECTOR * 16L);
+        emitter.movRaxImm64(timerStubVaddr);
+        emitter.emitBytes(0xB2, 0x00);
+        emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
+
+        // Vector 33 (0x21): PS/2 Keyboard IRQ1 via IOAPIC
+        emitter.movRdiImm64(idtVaddr + (long) KEYBOARD_IRQ_VECTOR * 16L);
+        emitter.movRaxImm64(keyboardStubVaddr);
+        emitter.emitBytes(0xB2, 0x00);
+        emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
+
+        // Vector 36 (0x24): COM1 Serial RX IRQ4 via IOAPIC
+        emitter.movRdiImm64(idtVaddr + (long) SERIAL_COM1_IRQ_VECTOR * 16L);
+        emitter.movRaxImm64(serialStubVaddr);
+        emitter.emitBytes(0xB2, 0x00);
+        emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
+
         // Vector 255 (0xFF): Local APIC Spurious Interrupt Vector (NO EOI per Intel SDM)
         emitter.movRdiImm64(idtVaddr + (long) SPURIOUS_IRQ_VECTOR * 16L);
         emitter.movRaxImm64(spuriousStubVaddr);
-        emitter.emitBytes(0xB2, 0x00);                   // mov dl, 0
+        emitter.emitBytes(0xB2, 0x00);
         emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
 
         // lidt [idtrVaddr]
