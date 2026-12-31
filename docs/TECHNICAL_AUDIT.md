@@ -1,51 +1,41 @@
 # ZenJavaOS repository audit
 
-Audit date: 2026-12-31. This records repository inspection and commands run in the current Windows workspace, including a fresh native QEMU UEFI/Limine smoke test.
+Audit date: 2026-12-31. This records the current Windows workspace and the v0.2 graphical-terminal milestone.
 
 ## Repository and build
 
-- Branch: `main`; recent commits end with phase 9 (ACPI/IOAPIC, PS/2 keyboard, IPC, J-Console/J-Shell). The working tree was clean at the start of this task.
-- Six active Maven modules: `elf/javaos-elf`, `runtime/jvm-x`, `compiler/javaos-aot`, `memory/j-memory`, `kernel/j-core`, and `tools/image-builder`.
-- `drivers/`, `filesystem/`, and `networking/` have documentation but no implementation modules. `J-Core` now has a small framebuffer renderer. There is still no persistent storage or application loader.
-- `mvn clean test`: passed, 51 tests, zero failures/errors/skips.
-- `mvn clean package`: passed after adding the heap/version shell parser cases, 51 tests, six module JARs.
-- `scripts/build-kernel.ps1 -SkipMaven`: passed. J-AOT emitted `build/kernel.elf` and J-Tools staged the Limine ESP in `build/esp`.
-- The build pipeline invokes ELF validation during ESP staging. The EFI file and kernel are generated artifacts, ignored by Git.
+- The repository has six active Maven modules: J-ELF, JVM-X, J-AOT, J-Memory, J-Core, and the ESP image builder.
+- `drivers/`, `filesystem/`, and `networking/` remain planned areas without implementation modules. There is no persistent storage or application loader.
+- J-AOT compiles a constrained Java bytecode subset to x86-64. It is not a general Java compiler; unsupported instructions remain hard errors.
+- `mvn test` passed across the seven-project reactor (including the parent project). The new AOT string-length/character-access and bitmap-font tests passed.
+- `scripts/build-kernel.ps1 -SkipMaven` generated `build/kernel.elf` and staged the Limine ESP at `build/esp`.
 
 ## Implemented source areas
 
-- `J-ELF`: ELF64 headers, program/section models, writer, validator, and image builder, with unit tests.
-- `J-AOT`: class parser and x86-64 code emission for a constrained Java bytecode subset. It is not a general Java compiler; unsupported instructions must remain hard errors.
-- `J-Core`: Limine entry, GDT/IDT/TSS structures, exception/interrupt paths, serial, ACPI/IOAPIC/APIC timer, PS/2 and COM1 receive paths, task scheduler, IPC primitives, heap foundations, serial shell, and static RGB32 framebuffer scene.
-- `J-Memory` and JVM-X currently provide allocator/paging models and runtime metadata foundations. Their tests do not establish full hardware isolation, garbage collection, or a complete Java runtime.
-- Shell source supports help, clear, info, tasks, ps, mem, uptime, echo, ipc, reboot, and shutdown. This task added `heap` and `version` commands and parser regression coverage. The console has backspace, cursor movement, ANSI arrow handling, and a four-entry command history implementation.
+- J-ELF: ELF64 models, writer, validator, and image builder.
+- J-AOT: class parser and native code emission for the supported Java subset, including bounded NUL-terminated string `length()` and ASCII `charAt()` access needed by the bitmap font.
+- J-Core: Limine entry, CPU descriptor/interrupt paths, serial, ACPI/IOAPIC/APIC timer, PS/2 keyboard and COM1 receive paths, scheduler, IPC primitives, heap foundations, serial shell, framebuffer drawing primitives, bitmap font, and a graphical terminal.
+- J-Memory and JVM-X: allocator/paging models and runtime metadata foundations. These do not establish full hardware isolation, garbage collection, or a complete Java runtime.
+- J-Shell commands include help, clear, info, tasks, ps, mem, heap, uptime, echo, ipc, version, reboot, and shutdown.
 
-## Boot and interaction verification status
+## Boot and interaction evidence
 
-- The Windows host has Java 21.0.11, Maven 3.9.11, Git, native QEMU 11.2.0 at `C:\Program Files\qemu`, and OVMF. QEMU is not on `PATH`, but the Windows scripts also check its standard install location.
-- `wsl --status` reports no installed WSL distributions. The WSL fallback is unavailable, but native QEMU is present.
-- `scripts/boot-smoke-test.ps1 -SkipBuild` passed in native QEMU. It verified 22 expected serial/shell markers, including the graphics marker, after UEFI/Limine boot, and injected keyboard commands through the QEMU monitor to exercise the actual PS/2 IRQ path.
-- The VS Code `ZenJavaOS: Run Interactive` task is currently running in the shared workspace, showing a live `javaos>` shell. `help` was entered and returned the command list.
-- User-visible tasks are provided for build, graphical run, interactive serial run, test, debug, clean, release staging, and a separate headless smoke test. The interactive serial task is running in the current workspace.
-- The release task stages an ELF plus an ESP directory and SHA-256 checksums. Checksum verification passed. It does not produce a raw disk image or ISO.
+- `scripts/boot-smoke-test.ps1 -SkipBuild` passed in native QEMU after a fresh UEFI/Limine boot. All 22 expected shell/serial markers passed, including commands injected through the real PS/2 IRQ1 path.
+- The boot emitted `[GFX] desktop rendered 1280x800 RGB32 terminal=ready` and reached the prompt without a trap.
+- The screenshot [zenjavaos-desktop-v02.png](images/zenjavaos-desktop-v02.png) was captured from a live QEMU display. It shows the purple desktop and graphical J-Shell terminal.
+- `Console` preserves COM1 output and mirrors shell-context output to the graphical terminal. The PS/2 and serial paths feed the existing shared shell input stream.
 
-## Important gaps
+## Product gaps and shortest sound path
 
-1. No GDB attach was performed. The smoke test did verify a fresh boot, typed shell commands, APIC timer/scheduler counters, IPC counters, and keyboard IRQ input.
-2. Storage, block-device discovery, filesystem operations, persistence across reboots, user mode, address-space isolation, and system calls are not implemented.
-3. Networking, Wi-Fi, graphical input, a desktop shell, application packaging, and browser support are not implemented. The first static framebuffer scene is described in [GRAPHICS.md](GRAPHICS.md).
-4. The J-AOT supported bytecode set is limited. Expanding it requires explicit compiler tests and generated-binary/runtime checks.
-5. No WSL distro is installed, so only the native Windows QEMU path is available on this host.
-6. No graphical terminal, UI event routing, pointer, launcher actions, or window manager exists. The dock is decorative.
+The graphical terminal is useful for basic shell interaction, but JavaOS is not yet an everyday desktop OS. Mouse input and IRQ12 routing, pointer/focus/window actions, persistent storage, filesystem operations, process isolation, application lifecycle, networking, Wi-Fi, browser support, and install/update/remove flows are not implemented.
 
-## First graphical output (2026-12-31)
+The shortest technically sound route toward everyday use is:
 
-- `mvn clean test`: passed, 51 tests.
-- J-AOT kernel build and Limine ESP staging passed after the framebuffer request and renderer were added.
-- `scripts/boot-smoke-test.ps1 -SkipBuild`: passed all 22 expected markers. The boot reports `[GFX] desktop rendered 1280x800 RGB32` before the existing shell starts.
-- A QEMU monitor screenshot is saved at [images/zenjavaos-first-framebuffer.png](images/zenjavaos-first-framebuffer.png).
-- Evidence establishes framebuffer detection, mode/dimensions, static pixels, and preserved shell/PS/2 command path. It does not establish GUI input or desktop interaction.
+1. Finish a bounded input/UI foundation with verified PS/2 auxiliary mouse events and actual pointer actions.
+2. Add QEMU VirtIO block I/O, then a small persistent filesystem with shell-backed file operations.
+3. Establish the user/kernel boundary and application loading/lifecycle before adding installable applications.
+4. Add a tested virtual network path and configuration surfaces; treat Wi-Fi as its own hardware/firmware effort.
+5. Build a minimal desktop shell around working terminal, file, settings, and app operations.
+6. Evaluate browser feasibility only after graphics, networking, TLS, storage, and application/runtime requirements are measurable.
 
-## Product path
-
-The shortest sound path to useful desktop computing is: reliable repeatable boot/run workflow â†’ persistent block I/O and filesystem â†’ user/kernel boundary and application lifecycle â†’ a small supported driver set and networking â†’ framebuffer and graphical input â†’ minimal desktop shell and settings â†’ app install/update/remove format â†’ browser-capable application/runtime work. Wi-Fi and mainstream browser compatibility are substantial later milestones, not near-term claims. Each stage must have an observable runtime acceptance test before proceeding.
+Keep the Java-first independent-kernel architecture. Do not expose decorative controls as functioning UI or claim support without a runtime acceptance test.

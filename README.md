@@ -2,13 +2,13 @@
 
 ZenJavaOS is an independent, Java-first x86_64 operating system. Its goal is a calm, fast, lightweight everyday desktop with user control, no advertising, no forced AI, and no unnecessary background services.
 
-The current repository has a kernel, serial shell, and the first static framebuffer scene. It is not yet an interactive desktop operating system. See [docs/GRAPHICS.md](docs/GRAPHICS.md), [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md), and [docs/ROADMAP.md](docs/ROADMAP.md).
+The current repository has a kernel, serial shell, and an initial graphical terminal that mirrors the shell in a purple framebuffer desktop. JavaOS is not yet an everyday desktop operating system: storage, files, mouse input, app installation, and networking remain future work. See [docs/GRAPHICS.md](docs/GRAPHICS.md), [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md), and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Architecture
 
 UEFI and Limine load the native ELF64 J-Core kernel. Custom implementation is Java 21, compiled by J-AOT and packaged/validated with J-ELF. JVM-X is an independent runtime foundation; J-Memory contains memory-management foundations. No Linux guest kernel or embedded JVM is used.
 
-Six Maven modules are active: J-ELF, JVM-X, J-AOT, J-Memory, J-Core, and the ESP image builder. Storage/filesystem, networking, user applications, Wi-Fi, graphical input, and interactive desktop components are not implemented. J-Core now requests a Limine RGB framebuffer and draws a static purple scene when a supported 32-bit mode is available.
+Six Maven modules are active: J-ELF, JVM-X, J-AOT, J-Memory, J-Core, and the ESP image builder. J-Core requests a Limine RGB framebuffer and renders a purple desktop with a graphical J-Shell terminal in supported 32-bit RGB modes. Keyboard input uses the existing shared shell stream, and output continues to COM1. Storage/filesystem, mouse input, networking, Wi-Fi, user applications, and a full desktop shell are not implemented.
 
 ## Build and test
 
@@ -42,7 +42,7 @@ For a fast rebuild when Maven outputs already exist, `powershell -NoProfile -Exe
 
 The kernel shell has `help`, `clear`, `info`, `tasks`, `ps`, `mem`, `heap`, `uptime`, `echo`, `ipc`, `version`, `reboot`, and `shutdown`. The console source includes backspace, cursor editing, and a four-entry history. A fresh UEFI/Limine QEMU smoke test exercised the shell and PS/2 input. The ANSI-capable prompt uses the primary purple token and unknown-command errors use the red token.
 
-The current QEMU framebuffer capture is [docs/images/zenjavaos-first-framebuffer.png](docs/images/zenjavaos-first-framebuffer.png). It shows a static composition; its dock marks do not launch applications.
+The current QEMU capture is [docs/images/zenjavaos-desktop-v02.png](docs/images/zenjavaos-desktop-v02.png). It shows the framebuffer terminal at the live J-Shell prompt. There is no pointer, launcher, or window management yet.
 
 ## Project guidance
 

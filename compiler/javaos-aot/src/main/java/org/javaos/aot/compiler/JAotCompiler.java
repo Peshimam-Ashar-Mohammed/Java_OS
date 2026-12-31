@@ -880,6 +880,28 @@ public final class JAotCompiler {
     }
 
     private void emitInvokeVirtual(MemberRef ref, CompilationContext ctx) {
+        if (ref.owner().equals("java/lang/String")
+                && ref.name().equals("length") && ref.descriptor().equals("()I")) {
+            emitStringLength(ctx);
+            return;
+        }
+        if (ref.owner().equals("java/lang/String")
+                && ref.name().equals("charAt") && ref.descriptor().equals("(I)C")) {
+            X86Emitter emitter = ctx.emitter();
+            emitter.popRcx(); // index
+            emitter.popRdi(); // AOT String references point to NUL-terminated ASCII rodata.
+            emitter.emitBytes(0x48, 0x89, 0xF8); // mov rax, rdi for the shared null-check helper
+            emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+            emitter.emitBytes(0x85, 0xC9); // test ecx, ecx
+            emitter.emitBytes(0x0F, 0x88); // js trapNpe
+            emitter.emitInt32LE(ctx.routineOffsets().get("trapNpe") - (emitter.position() + 4));
+            emitter.emitBytes(0x0F, 0xB6, 0x04, 0x0F); // movzx eax, byte ptr [rdi + rcx]
+            emitter.emitBytes(0x85, 0xC0); // test eax, eax; zero terminator means out of bounds
+            emitter.emitBytes(0x0F, 0x84); // jz trapNpe
+            emitter.emitInt32LE(ctx.routineOffsets().get("trapNpe") - (emitter.position() + 4));
+            emitter.pushRax();
+            return;
+        }
         ClassMetadata meta = ctx.metadataMap().get(ref.owner());
         if (meta == null) {
             throw new AotCompilationException("Unknown receiver class in INVOKEVIRTUAL: " + ref.owner());
@@ -910,6 +932,26 @@ public final class JAotCompiler {
         emitter.emitInt32LE(vtableSlot * 8);
         emitter.emitBytes(0x41, 0xFF, 0xD3); // call r11
         pushReturnIfNeeded(emitter, ref.descriptor());
+    }
+
+    /** Bounded length scan for the kernel's NUL-terminated ASCII string constants. */
+    private static void emitStringLength(CompilationContext ctx) {
+        X86Emitter emitter = ctx.emitter();
+        emitter.popRdi();
+        emitter.emitBytes(0x48, 0x89, 0xF8); // mov rax, rdi for the shared null-check helper
+        emitNullCheck(emitter, ctx.routineOffsets().get("trapNpe"));
+        emitter.emitBytes(0x31, 0xC9); // xor ecx, ecx
+        int loop = emitter.position();
+        emitter.emitBytes(0x0F, 0xB6, 0x04, 0x0F); // movzx eax, byte ptr [rdi + rcx]
+        emitter.emitBytes(0x85, 0xC0);             // test eax, eax
+        emitter.emitBytes(0x74, 14);               // jz done (skip inc/cmp/jb)
+        emitter.emitBytes(0xFF, 0xC1);             // inc ecx
+        emitter.emitBytes(0x81, 0xF9);             // cmp ecx, 4096
+        emitter.emitInt32LE(4096);
+        emitter.emitBytes(0x0F, 0x82);             // jb loop
+        int loopPatch = emitter.position();
+        emitter.emitInt32LE(loop - (loopPatch + 4));
+        emitter.pushRcx();
     }
 
     private void emitInvokeStatic(MemberRef ref, CompilationContext ctx) {

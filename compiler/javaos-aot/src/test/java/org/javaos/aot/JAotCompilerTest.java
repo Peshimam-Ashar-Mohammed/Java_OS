@@ -167,6 +167,38 @@ class JAotCompilerTest {
     }
 
     @Test
+    void compilesBoundedAotStringLengthAndAsciiCharacterAccess() throws IOException {
+        writeSource("org/javaos/kernel/io/Serial.java", """
+                package org.javaos.kernel.io;
+                public final class Serial {
+                    public static void println(String s) {}
+                }
+                """);
+        writeSource("org/javaos/kernel/StringKernel.java", """
+                package org.javaos.kernel;
+                import org.javaos.kernel.io.Serial;
+                public final class StringKernel {
+                    public static void _start() {
+                        Serial.println("ASCII");
+                        int n = measure("AaZ09!");
+                        if (n == 6) Serial.println("PASS");
+                    }
+                    public static int measure(String value) {
+                        return value.length() + value.charAt(1);
+                    }
+                }
+                """);
+
+        Path outDir = compileWithJavac(List.of(
+                tempDir.resolve("org/javaos/kernel/io/Serial.java"),
+                tempDir.resolve("org/javaos/kernel/StringKernel.java")));
+        ClassFile entry = ClassFileParser.parse(Files.readAllBytes(
+                outDir.resolve("org/javaos/kernel/StringKernel.class")));
+        byte[] elf = new JAotCompiler().compileKernel(entry, "_start");
+        assertDoesNotThrow(() -> Elf64Validator.validate(elf));
+    }
+
+    @Test
     void timerAndSafeIrqStubsEmitGprSaveSwitchAndIretq() {
         X86Emitter emitter = new X86Emitter();
         List<KernelRuntimeEmitter.NamedCallTarget> fixups = new ArrayList<>();

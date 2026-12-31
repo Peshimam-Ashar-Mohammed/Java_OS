@@ -179,30 +179,30 @@ public final class Shell {
 
     private static void cmdInfo() {
         long flags = Interrupts.enterCritical();
-        Serial.println("JavaOS (J-Core) v0.6 - x86_64 Pure Java 21 (J-AOT + JVM-X)");
-        Serial.print("  ACPI rev=");
-        Serial.printUInt64(AcpiMadt.acpiRevision());
-        Serial.print(" iso=");
-        Serial.printUInt64(AcpiMadt.isoCount());
-        Serial.print(" irq1Gsi=");
-        Serial.printUInt64(AcpiMadt.irq1Gsi());
-        Serial.print(" irq4Gsi=");
-        Serial.printUInt64(AcpiMadt.irq4Gsi());
-        Serial.println("");
-        Serial.print("  LAPIC phys=");
-        Serial.printHex64(LocalApic.physBase());
-        Serial.print(" id=");
-        Serial.printUInt64(LocalApic.apicId());
-        Serial.print(" ver=");
-        Serial.printUInt64(LocalApic.version());
-        Serial.println("");
-        Serial.print("  IOAPIC phys=");
-        Serial.printHex64(AcpiMadt.ioapicPhys());
-        Serial.print(" id=");
-        Serial.printUInt64(AcpiMadt.ioapicId());
-        Serial.print(" pins=");
-        Serial.printUInt64(IoApic.maxRedirEntries());
-        Serial.println("");
+        Console.println("JavaOS (J-Core) v0.6 - x86_64 Pure Java 21 (J-AOT + JVM-X)");
+        Console.print("  ACPI rev=");
+        Console.printUInt64(AcpiMadt.acpiRevision());
+        Console.print(" iso=");
+        Console.printUInt64(AcpiMadt.isoCount());
+        Console.print(" irq1Gsi=");
+        Console.printUInt64(AcpiMadt.irq1Gsi());
+        Console.print(" irq4Gsi=");
+        Console.printUInt64(AcpiMadt.irq4Gsi());
+        Console.println("");
+        Console.print("  LAPIC phys=");
+        Console.printHex64(LocalApic.physBase());
+        Console.print(" id=");
+        Console.printUInt64(LocalApic.apicId());
+        Console.print(" ver=");
+        Console.printUInt64(LocalApic.version());
+        Console.println("");
+        Console.print("  IOAPIC phys=");
+        Console.printHex64(AcpiMadt.ioapicPhys());
+        Console.print(" id=");
+        Console.printUInt64(AcpiMadt.ioapicId());
+        Console.print(" pins=");
+        Console.printUInt64(IoApic.maxRedirEntries());
+        Console.println("");
         Interrupts.exitCritical(flags);
     }
 
@@ -211,32 +211,32 @@ public final class Shell {
         long count = Scheduler.taskCount();
         int cur = Scheduler.currentTaskId();
         if (detailed != 0) {
-            Serial.println("ID  STATE       TICKS  SWIN  STACK");
+            Console.println("ID  STATE       TICKS  SWIN  STACK");
         } else {
-            Serial.println("ID  STATE       TICKS  SWIN");
+            Console.println("ID  STATE       TICKS  SWIN");
         }
         int id = 0;
         while (id < (int) count) {
             int st = TaskManager.getState(id);
-            Serial.printInt(id);
+            Console.printInt(id);
             if (id == cur) {
-                Serial.print("* ");
+                Console.print("* ");
             } else {
-                Serial.print("  ");
+                Console.print("  ");
             }
-            if (st == TaskState.READY) Serial.print("READY       ");
-            else if (st == TaskState.RUNNING) Serial.print("RUNNING     ");
-            else if (st == TaskState.BLOCKED) Serial.print("BLOCKED     ");
-            else if (st == TaskState.TERMINATED) Serial.print("TERMINATED  ");
-            else Serial.print("FREE        ");
-            Serial.printUInt64(TaskManager.getRunTicks(id));
-            Serial.print("      ");
-            Serial.printUInt64(TaskManager.getSwitchInCount(id));
+            if (st == TaskState.READY) Console.print("READY       ");
+            else if (st == TaskState.RUNNING) Console.print("RUNNING     ");
+            else if (st == TaskState.BLOCKED) Console.print("BLOCKED     ");
+            else if (st == TaskState.TERMINATED) Console.print("TERMINATED  ");
+            else Console.print("FREE        ");
+            Console.printUInt64(TaskManager.getRunTicks(id));
+            Console.print("      ");
+            Console.printUInt64(TaskManager.getSwitchInCount(id));
             if (detailed != 0) {
-                Serial.print("     ");
-                Serial.printHex64(TaskManager.getStackBase(id));
+                Console.print("     ");
+                Console.printHex64(TaskManager.getStackBase(id));
             }
-            Serial.println("");
+            Console.println("");
             id = id + 1;
         }
         Interrupts.exitCritical(flags);
@@ -247,46 +247,46 @@ public final class Shell {
         long usable = BareMetalPmm.usableFrames();
         long alloc = BareMetalPmm.allocatedFrames();
         long free = BareMetalPmm.freeFrames();
-        Serial.print("PMM:   usable=");
-        Serial.printUInt64(usable);
-        Serial.print("f (");
-        Serial.printUInt64(usable >>> 8);
-        Serial.print(" MiB) alloc=");
-        Serial.printUInt64(alloc);
-        Serial.print("f free=");
-        Serial.printUInt64(free);
-        Serial.println("f");
-        Serial.print("HEAP:  total=");
-        Serial.printUInt64(JHeap.totalBytes());
-        Serial.print("B used=");
-        Serial.printUInt64(JHeap.usedBytes());
-        Serial.print("B free=");
-        Serial.printUInt64(JHeap.freeBytes());
-        Serial.print("B allocs=");
-        Serial.printUInt64(JHeap.allocCount());
-        Serial.print(" frees=");
-        Serial.printUInt64(JHeap.freeCount());
-        Serial.print(" slabs=");
-        Serial.printUInt64(JHeap.slabHits());
-        Serial.println("");
+        Console.print("PMM:   usable=");
+        Console.printUInt64(usable);
+        Console.print("f (");
+        Console.printUInt64(usable >>> 8);
+        Console.print(" MiB) alloc=");
+        Console.printUInt64(alloc);
+        Console.print("f free=");
+        Console.printUInt64(free);
+        Console.println("f");
+        Console.print("HEAP:  total=");
+        Console.printUInt64(JHeap.totalBytes());
+        Console.print("B used=");
+        Console.printUInt64(JHeap.usedBytes());
+        Console.print("B free=");
+        Console.printUInt64(JHeap.freeBytes());
+        Console.print("B allocs=");
+        Console.printUInt64(JHeap.allocCount());
+        Console.print(" frees=");
+        Console.printUInt64(JHeap.freeCount());
+        Console.print(" slabs=");
+        Console.printUInt64(JHeap.slabHits());
+        Console.println("");
         Interrupts.exitCritical(flags);
     }
 
     private static void cmdHeap() {
         long flags = Interrupts.enterCritical();
-        Serial.print("HEAP:  total=");
-        Serial.printUInt64(JHeap.totalBytes());
-        Serial.print("B used=");
-        Serial.printUInt64(JHeap.usedBytes());
-        Serial.print("B free=");
-        Serial.printUInt64(JHeap.freeBytes());
-        Serial.print("B allocs=");
-        Serial.printUInt64(JHeap.allocCount());
-        Serial.print(" frees=");
-        Serial.printUInt64(JHeap.freeCount());
-        Serial.print(" slabs=");
-        Serial.printUInt64(JHeap.slabHits());
-        Serial.println("");
+        Console.print("HEAP:  total=");
+        Console.printUInt64(JHeap.totalBytes());
+        Console.print("B used=");
+        Console.printUInt64(JHeap.usedBytes());
+        Console.print("B free=");
+        Console.printUInt64(JHeap.freeBytes());
+        Console.print("B allocs=");
+        Console.printUInt64(JHeap.allocCount());
+        Console.print(" frees=");
+        Console.printUInt64(JHeap.freeCount());
+        Console.print(" slabs=");
+        Console.printUInt64(JHeap.slabHits());
+        Console.println("");
         Interrupts.exitCritical(flags);
     }
 
@@ -298,19 +298,19 @@ public final class Shell {
         long flags = Interrupts.enterCritical();
         long ticks = ApicTimer.ticks();
         long approxMs = ticks * 8L; // ~8ms virtual tick at 500000 / div16
-        Serial.print("UPTIME: ticks=");
-        Serial.printUInt64(ticks);
-        Serial.print(" approxMs=");
-        Serial.printUInt64(approxMs);
-        Serial.print(" switches=");
-        Serial.printUInt64(Scheduler.switchCount());
-        Serial.print(" preempts=");
-        Serial.printUInt64(Scheduler.preemptCount());
-        Serial.print(" unexp=");
-        Serial.printUInt64(Interrupts.unexpectedCount());
-        Serial.print(" spur=");
-        Serial.printUInt64(Interrupts.spuriousCount());
-        Serial.println("");
+        Console.print("UPTIME: ticks=");
+        Console.printUInt64(ticks);
+        Console.print(" approxMs=");
+        Console.printUInt64(approxMs);
+        Console.print(" switches=");
+        Console.printUInt64(Scheduler.switchCount());
+        Console.print(" preempts=");
+        Console.printUInt64(Scheduler.preemptCount());
+        Console.print(" unexp=");
+        Console.printUInt64(Interrupts.unexpectedCount());
+        Console.print(" spur=");
+        Console.printUInt64(Interrupts.spuriousCount());
+        Console.println("");
         Interrupts.exitCritical(flags);
     }
 
@@ -321,40 +321,40 @@ public final class Shell {
         }
         long flags = Interrupts.enterCritical();
         while (i < end) {
-            Serial.putChar(buf[i] & 0xFF);
+            Console.putChar(buf[i] & 0xFF);
             i = i + 1;
         }
-        Serial.println("");
+        Console.println("");
         Interrupts.exitCritical(flags);
     }
 
     private static void cmdIpc() {
         long flags = Interrupts.enterCritical();
-        Serial.print("IPC:   sent=");
-        Serial.printUInt64(IpcHub.channel.sentTotal);
-        Serial.print(" recv=");
-        Serial.printUInt64(IpcHub.channel.receivedTotal);
-        Serial.print(" queued=");
-        Serial.printInt(IpcHub.channel.count);
-        Serial.print(" sum=");
-        Serial.printUInt64(IpcHub.consumedSum);
-        Serial.print(" last=");
-        Serial.printHex64(IpcHub.lastConsumed);
-        Serial.println("");
-        Serial.print("SYNC:  mtxAcq=");
-        Serial.printUInt64(IpcHub.statsMutex.acquireCount);
-        Serial.print(" mtxCont=");
-        Serial.printUInt64(IpcHub.statsMutex.contentionCount);
-        Serial.print(" semAcq=");
-        Serial.printUInt64(IpcHub.sem.acquireCount);
-        Serial.print(" semRel=");
-        Serial.printUInt64(IpcHub.sem.releaseCount);
-        Serial.println("");
-        Serial.print("INPUT: kbdIrq=");
-        Serial.printUInt64(Keyboard.irqCount());
-        Serial.print(" com1Rx=");
-        Serial.printUInt64(SerialRx.rxCount());
-        Serial.println("");
+        Console.print("IPC:   sent=");
+        Console.printUInt64(IpcHub.channel.sentTotal);
+        Console.print(" recv=");
+        Console.printUInt64(IpcHub.channel.receivedTotal);
+        Console.print(" queued=");
+        Console.printInt(IpcHub.channel.count);
+        Console.print(" sum=");
+        Console.printUInt64(IpcHub.consumedSum);
+        Console.print(" last=");
+        Console.printHex64(IpcHub.lastConsumed);
+        Console.println("");
+        Console.print("SYNC:  mtxAcq=");
+        Console.printUInt64(IpcHub.statsMutex.acquireCount);
+        Console.print(" mtxCont=");
+        Console.printUInt64(IpcHub.statsMutex.contentionCount);
+        Console.print(" semAcq=");
+        Console.printUInt64(IpcHub.sem.acquireCount);
+        Console.print(" semRel=");
+        Console.printUInt64(IpcHub.sem.releaseCount);
+        Console.println("");
+        Console.print("INPUT: kbdIrq=");
+        Console.printUInt64(Keyboard.irqCount());
+        Console.print(" com1Rx=");
+        Console.printUInt64(SerialRx.rxCount());
+        Console.println("");
         Interrupts.exitCritical(flags);
     }
 

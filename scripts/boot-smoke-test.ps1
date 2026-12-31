@@ -168,7 +168,7 @@ $expectedMarkers = @(
     "[IOAPIC] init=0",
     "routeIrq1=0 routeIrq4=0",
     "[KBD]  init=0 vec=33 com1Vec=36",
-    "[GFX] desktop rendered 1280x800 RGB32",
+    "[GFX] desktop rendered 1280x800 RGB32 terminal=ready",
     "[TASK] prod=1 cons=2 shell=3 guard1=0",
     "[TIMR] init=0 vec=32",
     "JavaOS J-Shell ready. Type 'help' for commands.",

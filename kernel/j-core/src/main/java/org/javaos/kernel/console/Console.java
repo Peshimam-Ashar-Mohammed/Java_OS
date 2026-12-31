@@ -4,6 +4,7 @@ import org.javaos.kernel.driver.Keyboard;
 import org.javaos.kernel.interrupt.Interrupts;
 import org.javaos.kernel.io.Serial;
 import org.javaos.kernel.gui.ZenTheme;
+import org.javaos.kernel.gui.GraphicalTerminal;
 import org.javaos.kernel.mem.UnsafeMemory;
 
 /**
@@ -40,12 +41,15 @@ public final class Console {
     public static void print(String s) {
         long flags = Interrupts.enterCritical();
         Serial.print(s);
+        GraphicalTerminal.writeString(s, ZenTheme.WHITE);
         Interrupts.exitCritical(flags);
     }
 
     public static void println(String s) {
         long flags = Interrupts.enterCritical();
         Serial.println(s);
+        GraphicalTerminal.writeString(s, ZenTheme.WHITE);
+        GraphicalTerminal.writeChar('\n', ZenTheme.WHITE);
         Interrupts.exitCritical(flags);
     }
 
@@ -53,6 +57,7 @@ public final class Console {
     public static void printPrompt() {
         long flags = Interrupts.enterCritical();
         writePrompt();
+        GraphicalTerminal.writeString("javaos> ", ZenTheme.PRIMARY);
         Interrupts.exitCritical(flags);
     }
 
@@ -62,12 +67,50 @@ public final class Console {
         Serial.print(ZenTheme.ANSI_RED);
         Serial.print(message);
         Serial.print(ZenTheme.ANSI_RESET);
+        GraphicalTerminal.writeString(message, ZenTheme.RED);
+        Interrupts.exitCritical(flags);
+    }
+
+    public static void printInt(int value) {
+        long flags = Interrupts.enterCritical();
+        Serial.printInt(value);
+        GraphicalTerminal.writeInt(value, ZenTheme.WHITE);
+        Interrupts.exitCritical(flags);
+    }
+
+    public static void printUInt64(long value) {
+        long flags = Interrupts.enterCritical();
+        Serial.printUInt64(value);
+        GraphicalTerminal.writeUInt64(value, ZenTheme.WHITE);
+        Interrupts.exitCritical(flags);
+    }
+
+    public static void printHex64(long value) {
+        long flags = Interrupts.enterCritical();
+        Serial.printHex64(value);
+        GraphicalTerminal.writeHex64(value, ZenTheme.WHITE);
+        Interrupts.exitCritical(flags);
+    }
+
+    public static void printHex32(int value) {
+        long flags = Interrupts.enterCritical();
+        Serial.printHex32(value);
+        GraphicalTerminal.writeHex32(value, ZenTheme.WHITE);
+        Interrupts.exitCritical(flags);
+    }
+
+    /** Echoes a decoded key into the shell line in the terminal's yellow highlight token. */
+    public static void putInputChar(int ch) {
+        long flags = Interrupts.enterCritical();
+        Serial.putChar(ch);
+        GraphicalTerminal.writeChar(ch, ZenTheme.YELLOW);
         Interrupts.exitCritical(flags);
     }
 
     public static void putChar(int ch) {
         long flags = Interrupts.enterCritical();
         Serial.putChar(ch);
+        GraphicalTerminal.writeChar(ch, ZenTheme.WHITE);
         Interrupts.exitCritical(flags);
     }
 
@@ -77,6 +120,7 @@ public final class Console {
         Serial.print("[2J");
         Serial.putChar(27);
         Serial.print("[H");
+        GraphicalTerminal.clear();
         Interrupts.exitCritical(flags);
     }
 
@@ -162,13 +206,13 @@ public final class Console {
             if (ch == Keyboard.KEY_LEFT) {
                 if (cursor > 0) {
                     cursor = cursor - 1;
-                    putChar('\b');
+                    putInputChar('\b');
                 }
                 continue;
             }
             if (ch == Keyboard.KEY_RIGHT) {
                 if (cursor < len) {
-                    putChar(lineBuf[cursor] & 0xFF);
+                    putInputChar(lineBuf[cursor] & 0xFF);
                     cursor = cursor + 1;
                 }
                 continue;
@@ -206,7 +250,7 @@ public final class Console {
                     lineBuf[len] = (byte) ch;
                     len = len + 1;
                     cursor = cursor + 1;
-                    putChar(ch);
+                    putInputChar(ch);
                 } else {
                     int i = len;
                     while (i > cursor) {
@@ -226,14 +270,18 @@ public final class Console {
         long flags = Interrupts.enterCritical();
         Serial.putChar('\r');
         writePrompt();
+        GraphicalTerminal.writeChar('\r', ZenTheme.WHITE);
+        GraphicalTerminal.writeString("javaos> ", ZenTheme.PRIMARY);
         int i = 0;
         while (i < len) {
             Serial.putChar(lineBuf[i] & 0xFF);
+            GraphicalTerminal.writeChar(lineBuf[i] & 0xFF, ZenTheme.YELLOW);
             i = i + 1;
         }
         // Clear to end of line (ESC [ K)
         Serial.putChar(27);
         Serial.print("[K");
+        GraphicalTerminal.clearToEndOfLine();
         // Move cursor back to edit position if mid-line
         int back = len - cursor;
         while (back > 0) {

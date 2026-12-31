@@ -1,28 +1,33 @@
-# First framebuffer graphics milestone
+# ZenJavaOS graphical terminal v0.2
 
-This is a kernel-rendered static scene, not an interactive desktop. J-Core keeps the existing serial/PS/2 shell and, during boot, additionally paints the Limine-provided framebuffer when it is 32-bit RGB with 8-bit red, green, and blue channels.
+J-Core now renders the ZenJavaOS purple desktop and a graphical terminal in the Limine-provided framebuffer. The terminal mirrors the existing J-Shell output and accepts the same keyboard stream used by the serial console. It is a first interactive surface, not yet a general desktop environment.
 
-![QEMU framebuffer capture of the ZenJavaOS purple scene](images/zenjavaos-first-framebuffer.png)
+![ZenJavaOS graphical terminal running in QEMU](images/zenjavaos-desktop-v02.png)
 
 ## Architecture
 
-- `LimineProtocol` emits the official Limine framebuffer request in `.limine_requests`; `LimineBoot.getFramebufferResponse()` is a J-AOT intrinsic that loads its response pointer.
-- `DesktopGraphics` reads the response, framebuffer pointer, dimensions, pitch, bpp, RGB model, and channel shifts directly through the existing `UnsafeMemory` primitives. It rejects absent or unsupported modes before writing pixels.
-- The renderer uses pitch-aware 32-bit stores and bounded solid fills. It has no drawing-loop allocations, double buffer, or damage tracking. The current first frame has a dark purple canvas, top strip, brand lettering, central panel, and decorative dock marks.
-- `ZenTheme` is the single source for the initial palette. `DesktopGraphics` is included explicitly in the J-AOT kernel class list.
-- This uses the Java 21 → J-AOT → x86-64 kernel path. It does not depend on Swing, JavaFX, or a host GUI toolkit.
+- `LimineProtocol` requests the framebuffer; `LimineBoot.getFramebufferResponse()` is a J-AOT intrinsic. `Framebuffer` validates supported RGB32 modes and provides pitch-aware, clipped pixel fills, borders, and lines.
+- `DesktopGraphics` paints the purple background and top bar, then initializes `GraphicalTerminal`.
+- `BitmapFont` draws an 8x8 ASCII font using a public-domain basic Latin bitmap table. Text drawing handles printable ASCII and newlines. The source bitmap is [font8x8_basic.h](https://github.com/dhepper/font8x8/blob/master/font8x8_basic.h).
+- `GraphicalTerminal` provides the terminal surface, text placement, cursor, line editing display, and a 64-line text ring. `Console` keeps sending output to COM1 and mirrors shell-context output to the graphical terminal.
+- PS/2 IRQ1 and COM1 input already feed the shared shell input ring. The graphical view reflects that same J-Shell session; the QEMU check typed shell commands through PS/2 IRQ1. Rendering happens from the shell task, not in the keyboard interrupt handler.
+- Java 21 source is compiled by J-AOT into the independent x86-64 J-Core kernel. No host GUI toolkit or embedded guest kernel is involved.
 
 ## Verification
 
-- `mvn clean test`: 51 tests passed, including the palette test and framebuffer request-layout assertion.
-- `scripts/build-kernel.ps1 -SkipMaven`: J-AOT generated and validated the kernel ELF and staged the Limine ESP.
-- `scripts/boot-smoke-test.ps1 -SkipBuild`: QEMU reported `[GFX] desktop rendered 1280x800 RGB32`; the smoke test passed all 22 expected markers, including real PS/2 keyboard IRQ input.
-- QEMU monitor `screendump` captured the image shown above. This verifies a rendered framebuffer scene, not user interaction.
+- `mvn test`: passed across all seven Maven reactor projects, including AOT string access and bitmap-font tests.
+- `scripts/build-kernel.ps1 -SkipMaven`: generated the kernel ELF and staged the UEFI/Limine ESP.
+- `scripts/boot-smoke-test.ps1 -SkipBuild`: fresh QEMU boot passed all 22 expected serial and shell markers. It exercised help, info, task, memory, uptime, IPC, echo, editing, and shutdown paths with QEMU-injected PS/2 input.
+- The screenshot above was captured from the live QEMU display with the QEMU monitor `screendump` command.
 
-## Not implemented
+## Current limits
 
-There is no graphical text terminal or shell integration, event routing from keyboard to UI, mouse/USB input, pointer, focus, launcher actions, settings, window creation/movement/closing/resizing, notifications, or application runtime. The dock marks are decorative. Only the tested QEMU RGB32 mode is supported; other pixel formats fall back to the existing text shell without framebuffer drawing. There is no double buffering, clipping framework, font subsystem, or redraw/damage tracking yet.
+- Mouse/IRQ12 input is not implemented. There is no pointer, focus model, window manager, launcher, settings UI, application runtime, file manager, or app installation flow.
+- The 64-line terminal ring does not yet have a graphical scrollback navigation control. The screen is a single terminal surface.
+- The current keyboard stream is shared with serial input, so both input paths operate on the same shell line/session.
+- Only validated 32-bit RGB framebuffer modes are drawn. Other formats retain the serial shell without graphical rendering.
+- This milestone does not add double buffering, a general widget toolkit, networking, persistent storage, or a browser.
 
-## Next milestone
+## Next practical steps
 
-Add a small framebuffer-independent drawing API and proper bitmap font, then route existing keyboard events into one real graphical terminal surface while keeping serial shell input intact. Mouse discovery and event infrastructure should follow from actual QEMU device behavior before adding window interactions.
+Add IRQ12 only with a tested PS/2 auxiliary-device path, then expose pointer events when the UI has actual actions to perform. In parallel, prioritize persistent block storage and a small filesystem: those are prerequisites for useful file management and application install/remove. Keep each visible control connected to a real, tested operation.
