@@ -48,4 +48,13 @@ jobs:
             kernel/j-core/target/classes/org/javaos/kernel/mem/BareMetalVmm.class \
             kernel/j-core/target/classes/org/javaos/kernel/mem/JHeap.class \
             kernel/j-core/target/classes/org/javaos/kernel/runtime/Counter.class \
-            kernel/j-core/target/classes/org/javaos/kernel/runtime/DoubleCounter.class
+            kernel/j-core/target/classes/org/javaos/kernel/runtime/DoubleCounter.class \
+            kernel/j-core/target/classes/org/javaos/kernel/interrupt/Interrupts.class \
+            kernel/j-core/target/classes/org/javaos/kernel/interrupt/LocalApic.class \
+            kernel/j-core/target/classes/org/javaos/kernel/interrupt/ApicTimer.class \
+            kernel/j-core/target/classes/org/javaos/kernel/task/KernelTaskBody.class \
+            kernel/j-core/target/classes/org/javaos/kernel/task/TaskManager.class \
+            kernel/j-core/target/classes/org/javaos/kernel/task/Scheduler.class \
+            kernel/j-core/target/classes/org/javaos/kernel/task/AlphaTask.class \
+            kernel/j-core/target/classes/org/javaos/kernel/task/BetaTask.class \
+            kernel/j-core/target/classes/org/javaos/kernel/task/GammaTask.class

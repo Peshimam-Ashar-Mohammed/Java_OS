@@ -133,3 +133,18 @@ This log documents major architectural choices for JavaOS, their context, reason
 - **Consequences:**
   - *Positive:* Runtime metadata evolves independently from compiler codegen; `INVOKEVIRTUAL` is a single null check + 2 memory loads + indirect `call`.
   - *Trade-off:* Instance fields use 8 bytes even for `int`/`boolean`, prioritizing simplicity and alignment before compact object layout optimization.
+
+---
+
+## ADR-013: Local APIC Timer Interrupts and Preemptive Round-Robin Multitasking (Phase 8)
+
+- **Status:** Accepted (Implemented & QEMU-verified)
+- **Context:** Phase 8 moves JavaOS from single-threaded kernel execution to real hardware-interrupt-driven preemptive multitasking.
+- **Decision:**
+  1. **J-Interrupts (`Interrupts`, `LocalApic`, `ApicTimer`):** Remap and mask all 16 legacy 8259A PIC lines (`0x20`/`0x28`, mask `0xFF`) so legacy IRQs cannot collide with CPU exceptions `0..31` or Local APIC vectors. Detect APIC via `CPUID.01H:EDX[9]`, enable `IA32_APIC_BASE` (`0x1B`), and map the 4 KiB MMIO page uncacheable (`P|RW|PWT|PCD|NX`) at `0xFFFF_FFFF_B000_0000`. Use 32-bit aligned `UnsafeMemory.readInt`/`writeInt` MMIO access per Intel SDM. Wire IDT vector `32` (`0x20`) to the preemptive timer stub, vectors `33..254` to a safe unexpected-IRQ stub (with EOI), and vector `255` (`0xFF`) to a spurious-IRQ stub (NO EOI per Intel SDM Vol. 3A 10.9).
+  2. **160-byte context frame & `iretq` switching:** `timer_irq_stub` saves all 15 GPRs onto the interrupted task's kernel stack (above hardware-pushed `RIP/CS/RFLAGS/RSP/SS`), aligns `RSP` to 16 bytes for System V AMD64 ABI, passes `currentRsp` in `RDI` to `Scheduler.onTimerTick(long)`, switches `RSP = RAX`, pops all 15 GPRs, and executes `iretq`. Unexpected/spurious stubs preserve `RSP` across 16-byte alignment in `r12` (never clobbered by J-AOT).
+  3. **J-Task (`TaskLayout`, `TaskManager`, `KernelTaskBody`):** Fixed 128-byte TCBs in `.bss` (`+0x4500..+0x48FF`, max 8 tasks) with states `FREE`, `READY`, `RUNNING`, `BLOCKED`, `TERMINATED`. Each worker task receives a dedicated 16 KiB `RW+NX` VMM-mapped kernel stack under `0xFFFF_FFFF_A100_0000` protected below by an unmapped 4 KiB guard page (`STACK_STRIDE = 0x5000`). Initial synthetic frames set `RFLAGS = 0x202` (`IF=1`), `entryRsp = stackTop - 8` (`RSP % 16 == 8`), and `RDI = bodyPtr`. Tasks enter `TaskManager.taskBootstrap(KernelTaskBody)` via a single `NamedAddrFixup` intrinsic and dispatch `body.run()` polymorphically via JVM-X vtable.
+  4. **J-Scheduler (`Scheduler`):** Round-robin scheduler running inside the vector `32` interrupt gate (hardware-cleared `IF`), with `inScheduler` re-entrancy guard and `preemptLockDepth` critical-section deferral. Zero heap allocation occurs inside the IRQ handler.
+- **Consequences:**
+  - Verified live in native Windows QEMU 11.2.0: 3 compute-bound tasks (`AlphaTask`, `BetaTask`, `GammaTask`) run with `IF=1` and zero voluntary yields, are asynchronously preempted across 14 ticks / 14 switches / 11 preemptions (`unexp=0 spur=0`), produce exact arithmetic results, and terminate cleanly (`state=4`).
+  - *Limitations:* Single-core (BSP) only; no SMP/IPI, no blocking sleep/wait queues wired to IPC yet, no dynamic task reclamation/stack freeing after termination, and fixed `MAX_TASKS = 8`.

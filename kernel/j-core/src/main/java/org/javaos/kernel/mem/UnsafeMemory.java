@@ -20,6 +20,16 @@ public final class UnsafeMemory {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
 
+    /** Reads a 32-bit little-endian value from the given virtual address ({@code mov eax, [rdi]}). */
+    public static int readInt(long virtualAddress) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Writes a 32-bit little-endian value to the given virtual address ({@code mov [rdi], esi}). */
+    public static void writeInt(long virtualAddress, int value) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
     /** Reads an 8-byte little-endian value from the given virtual address. */
     public static long readLong(long virtualAddress) {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");

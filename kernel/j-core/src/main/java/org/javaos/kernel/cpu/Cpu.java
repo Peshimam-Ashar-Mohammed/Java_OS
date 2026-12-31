@@ -59,4 +59,44 @@ public final class Cpu {
     public static long readTssIst1() {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
+
+    /** Executes {@code cpuid} with {@code eax = leaf} and returns {@code edx}. */
+    public static int cpuidEdx(int leaf) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Reads a 64-bit Model-Specific Register ({@code rdmsr}). */
+    public static long readMsr(int msr) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Writes a 64-bit Model-Specific Register ({@code wrmsr}). */
+    public static void writeMsr(int msr, long value) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Executes a single {@code hlt} instruction, resuming when an interrupt arrives. */
+    public static void haltOnce() {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Executes {@code pause} spin-loop hint. */
+    public static void pause() {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Reads the current 64-bit {@code RFLAGS} register. */
+    public static long readRflags() {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Atomically saves {@code RFLAGS} and disables maskable interrupts ({@code pushfq; pop rax; cli}). */
+    public static long saveInterruptsAndDisable() {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Restores {@code RFLAGS} saved by {@link #saveInterruptsAndDisable()} ({@code push rdi; popfq}). */
+    public static void restoreInterrupts(long savedFlags) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
 }

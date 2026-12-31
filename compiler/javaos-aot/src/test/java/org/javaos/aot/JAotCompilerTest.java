@@ -159,6 +159,25 @@ class JAotCompilerTest {
     }
 
     @Test
+    void timerAndSafeIrqStubsEmitGprSaveSwitchAndIretq() {
+        X86Emitter emitter = new X86Emitter();
+        List<KernelRuntimeEmitter.NamedCallTarget> fixups = new ArrayList<>();
+        int timerOff = KernelRuntimeEmitter.emitTimerIrqStub(emitter, fixups, "org/javaos/kernel/task/Scheduler.onTimerTick(J)J");
+        int spuriousOff = KernelRuntimeEmitter.emitSafeIrqStub(emitter, fixups, "org/javaos/kernel/interrupt/Interrupts.onSpuriousIrq()V");
+        byte[] bytes = emitter.toByteArray();
+
+        assertEquals(0, timerOff);
+        assertEquals(2, fixups.size());
+        // Starts with push rax (0x50) and ends with iretq (0x48, 0xCF) right before spuriousOff
+        assertEquals(0x50, Byte.toUnsignedInt(bytes[timerOff]));
+        assertEquals(0x48, Byte.toUnsignedInt(bytes[spuriousOff - 2]));
+        assertEquals(0xCF, Byte.toUnsignedInt(bytes[spuriousOff - 1]));
+        // Spurious stub also ends with iretq
+        assertEquals(0x48, Byte.toUnsignedInt(bytes[bytes.length - 2]));
+        assertEquals(0xCF, Byte.toUnsignedInt(bytes[bytes.length - 1]));
+    }
+
+    @Test
     void rejectsUnsupportedFloatBytecodeLoudly() throws IOException {
         writeSource("org/javaos/kernel/UnsupportedKernel.java", """
                 package org.javaos.kernel;

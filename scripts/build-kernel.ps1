@@ -40,12 +40,26 @@ try {
     $heapClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\mem\JHeap.class"
     $ctrClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\runtime\Counter.class"
     $dctrClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\runtime\DoubleCounter.class"
+    $irqClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\Interrupts.class"
+    $apicClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\LocalApic.class"
+    $timerClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\interrupt\ApicTimer.class"
+    $bodyClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\KernelTaskBody.class"
+    $taskMgrCls  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\TaskManager.class"
+    $schedClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\Scheduler.class"
+    $alphaClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\AlphaTask.class"
+    $betaClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\BetaTask.class"
+    $gammaClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\GammaTask.class"
     $limineEfi   = Join-Path $repoRoot "boot\limine\v12.12.0\limine-binary\BOOTX64.EFI"
     $buildDir    = Join-Path $repoRoot "build"
     $kernelElf   = Join-Path $buildDir "kernel.elf"
     $espDir      = Join-Path $buildDir "esp"
 
-    foreach ($required in @($elfClasses, $jvmxClasses, $aotClasses, $imgClasses, $entryClass, $pmmClass, $vmmClass, $heapClass, $ctrClass, $dctrClass)) {
+    $kernelClasses = @(
+        $entryClass, $pmmClass, $vmmClass, $heapClass, $ctrClass, $dctrClass,
+        $irqClass, $apicClass, $timerClass, $bodyClass, $taskMgrCls, $schedClass,
+        $alphaClass, $betaClass, $gammaClass
+    )
+    foreach ($required in @($elfClasses, $jvmxClasses, $aotClasses, $imgClasses) + $kernelClasses) {
         if (-not (Test-Path -LiteralPath $required)) {
             throw "Required build output not found: $required. Run without -SkipMaven."
         }
@@ -57,7 +71,7 @@ try {
     New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
     Write-Host "[2/3] Running J-AOT compiler (Java bytecode -> x86_64 ELF64)..." -ForegroundColor Cyan
-    & java -cp "$elfClasses;$jvmxClasses;$aotClasses" org.javaos.aot.JAotMain "org/javaos/kernel/JCoreEntry" "_start" $kernelElf $entryClass $pmmClass $vmmClass $heapClass $ctrClass $dctrClass
+    & java -cp "$elfClasses;$jvmxClasses;$aotClasses" org.javaos.aot.JAotMain "org/javaos/kernel/JCoreEntry" "_start" $kernelElf @kernelClasses
     if ($LASTEXITCODE -ne 0) {
         throw "J-AOT compilation failed (exit code $LASTEXITCODE)"
     }

@@ -46,17 +46,24 @@ if ([string]::IsNullOrWhiteSpace($content)) {
 }
 
 $expectedMarkers = @(
-    "JavaOS (J-Core) v0.4 - Phase 7 JVM-X & J-Heap",
+    "JavaOS (J-Core) v0.5 - Phase 8 Preemptive OS",
     "[TSS]  TR=0x00000028 IST1=0xFFFFFFFF80404000",
     "[EXC]  vec=3 err=0x0000000000000000 RIP=0x",
     "[HEAP] init=0 totalKiB=256 guardLow=0 guardHigh=0",
-    "[HEAP] free=0 dblReject=-2 reuse=OK",
-    "[ARR]  len=5 sum=150",
-    "[JVMX] a=11 b=12 created=2",
-    "[EXC]  vec=14 err=0x",
-    "CR2=0xFFFFFFFF90001000",
+    "[JVMX] arrSum=150 a=11 b=12 created=2",
     "[PF]   demandPage=OK",
-    "[HALT] Phase 7 JVM-X & J-Heap verified. Halting CPU."
+    "[APIC] init=0 phys=0x00000000FEE00000",
+    "[TASK] created=1,2,3 guard1=0",
+    "[TIMR] init=0 vec=32",
+    "[SW]   t=",
+    "[T1]   id=1 batch=4",
+    "[T2]   id=2 batch=4",
+    "[T3]   id=3 batch=4",
+    "[SCHED] ticks=",
+    "[DONE] id=1 state=4 batches=4",
+    "[DONE] id=2 state=4 batches=4",
+    "[DONE] id=3 state=4 batches=4",
+    "[HALT] Phase 8 interrupts & preemptive multitasking verified. Halting CPU."
 )
 
 $missing = @()

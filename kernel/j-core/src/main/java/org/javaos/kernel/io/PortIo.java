@@ -12,4 +12,9 @@ public final class PortIo {
     public static void outByte(int port, int value) {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
+
+    /** Reads an unsigned byte from the specified I/O port ({@code in al, dx}). */
+    public static int inByte(int port) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
 }

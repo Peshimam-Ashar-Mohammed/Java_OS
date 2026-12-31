@@ -38,6 +38,9 @@ public final class KernelRuntimeEmitter {
     public static final int KERNEL_DATA_SELECTOR = 0x10;
     public static final int TSS_SELECTOR = 0x28;
 
+    public static final int TIMER_IRQ_VECTOR = 32;
+    public static final int SPURIOUS_IRQ_VECTOR = 255;
+
     /** Virtual address of the dedicated demand-paging {@code #PF} self-test page. */
     public static final long TEST_DEMAND_FAULT_VADDR = 0xFFFF_FFFF_9000_1000L;
 
@@ -341,6 +344,32 @@ public final class KernelRuntimeEmitter {
             int[] stubOffsets,
             long defaultHandlerVaddr,
             int writeGateHelperOffset) {
+        emitLoadIdtRoutine(
+                emitter,
+                dataVaddr,
+                textVaddr,
+                stubOffsets,
+                defaultHandlerVaddr,
+                defaultHandlerVaddr,
+                defaultHandlerVaddr,
+                writeGateHelperOffset);
+    }
+
+    /**
+     * Emits {@code load_idt}: installs 32 exception stubs (vector 8 {@code #DF} uses {@code IST=1}),
+     * vector 32 ({@link #TIMER_IRQ_VECTOR}) to {@code timerStubVaddr}, vectors 33..254 to
+     * {@code unexpectedStubVaddr}, vector 255 ({@link #SPURIOUS_IRQ_VECTOR}) to
+     * {@code spuriousStubVaddr}, and executes {@code lidt}.
+     */
+    public static void emitLoadIdtRoutine(
+            X86Emitter emitter,
+            long dataVaddr,
+            long textVaddr,
+            int[] stubOffsets,
+            long timerStubVaddr,
+            long unexpectedStubVaddr,
+            long spuriousStubVaddr,
+            int writeGateHelperOffset) {
 
         emitter.pushRax();
         emitter.pushRcx();
@@ -357,17 +386,29 @@ public final class KernelRuntimeEmitter {
             emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
         }
 
-        // Fill vectors 32..255 with default resumable stub (IST=0)
-        emitter.movRdiImm64(idtVaddr + 32L * 16L);
-        emitter.movRaxImm64(defaultHandlerVaddr);
+        // Vector 32 (0x20): Local APIC Timer IRQ (IST=0, Interrupt Gate 0x8E clears IF on entry)
+        emitter.movRdiImm64(idtVaddr + (long) TIMER_IRQ_VECTOR * 16L);
+        emitter.movRaxImm64(timerStubVaddr);
         emitter.emitBytes(0xB2, 0x00);                   // mov dl, 0
-        emitter.emitBytes(0xB9, 224, 0, 0, 0);           // mov ecx, 224
+        emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
+
+        // Vectors 33..254: Unexpected IRQ safe stub (222 entries)
+        emitter.movRdiImm64(idtVaddr + 33L * 16L);
+        emitter.movRaxImm64(unexpectedStubVaddr);
+        emitter.emitBytes(0xB2, 0x00);                   // mov dl, 0
+        emitter.emitBytes(0xB9, 222, 0, 0, 0);           // mov ecx, 222
         int loopIrq = emitter.position();
         emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
         emitter.emitBytes(0x48, 0x83, 0xC7, 16);         // add rdi, 16
         emitter.emitBytes(0xFF, 0xC9);                   // dec ecx
         int relIrq = loopIrq - (emitter.position() + 2);
         emitter.emitBytes(0x75, relIrq & 0xFF);          // jnz loopIrq
+
+        // Vector 255 (0xFF): Local APIC Spurious Interrupt Vector (NO EOI per Intel SDM)
+        emitter.movRdiImm64(idtVaddr + (long) SPURIOUS_IRQ_VECTOR * 16L);
+        emitter.movRaxImm64(spuriousStubVaddr);
+        emitter.emitBytes(0xB2, 0x00);                   // mov dl, 0
+        emitter.callRel32(writeGateHelperOffset - (emitter.position() + 5));
 
         // lidt [idtrVaddr]
         emitter.movRaxImm64(dataVaddr + IDTR_OFFSET);
@@ -378,6 +419,95 @@ public final class KernelRuntimeEmitter {
         emitter.popRcx();
         emitter.popRax();
         emitter.ret();
+    }
+
+    /**
+     * Emits the preemptive Local APIC timer IRQ stub (vector 32).
+     *
+     * <p>Saves all 15 GPRs onto the interrupted task's kernel stack (160-byte context frame
+     * including hardware-pushed {@code RIP/CS/RFLAGS/RSP/SS}), guarantees 16-byte stack alignment
+     * for the System V call into {@code Scheduler.onTimerTick(long currentRsp)}, switches
+     * {@code RSP} to the returned task context pointer in {@code RAX}, restores all 15 GPRs,
+     * and resumes execution via {@code iretq}.</p>
+     */
+    public static int emitTimerIrqStub(
+            X86Emitter emitter,
+            List<NamedCallTarget> namedCallFixups,
+            String timerCallbackKey) {
+        int offset = emitter.position();
+        emitPushAllGprs(emitter);
+
+        if (timerCallbackKey != null) {
+            emitter.emitBytes(0x48, 0x89, 0xE7);         // mov rdi, rsp (arg 0 = savedCtxRsp)
+            emitter.emitBytes(0x48, 0x83, 0xE4, 0xF0);   // and rsp, -16 (16B System V ABI align)
+            int dispPos = emitter.callRel32(0);
+            namedCallFixups.add(new NamedCallTarget(dispPos, timerCallbackKey));
+            emitter.emitBytes(0x48, 0x89, 0xC4);         // mov rsp, rax (CONTEXT SWITCH!)
+        }
+
+        emitPopAllGprs(emitter);
+        emitter.iretq();
+        return offset;
+    }
+
+    /**
+     * Emits a safe, non-switching IRQ stub (for unexpected IRQs or APIC spurious vector).
+     * Preserves {@code RSP} across 16-byte alignment in {@code r12} (never clobbered by J-AOT).
+     */
+    public static int emitSafeIrqStub(
+            X86Emitter emitter,
+            List<NamedCallTarget> namedCallFixups,
+            String callbackKey) {
+        int offset = emitter.position();
+        if (callbackKey == null) {
+            emitter.iretq();
+            return offset;
+        }
+        emitPushAllGprs(emitter);
+        emitter.emitBytes(0x49, 0x89, 0xE4);             // mov r12, rsp
+        emitter.emitBytes(0x48, 0x83, 0xE4, 0xF0);       // and rsp, -16
+        int dispPos = emitter.callRel32(0);
+        namedCallFixups.add(new NamedCallTarget(dispPos, callbackKey));
+        emitter.emitBytes(0x4C, 0x89, 0xE4);             // mov rsp, r12
+        emitPopAllGprs(emitter);
+        emitter.iretq();
+        return offset;
+    }
+
+    private static void emitPushAllGprs(X86Emitter emitter) {
+        emitter.pushRax();
+        emitter.pushRbx();
+        emitter.pushRcx();
+        emitter.pushRdx();
+        emitter.pushRsi();
+        emitter.pushRdi();
+        emitter.pushRbp();
+        emitter.pushR8();
+        emitter.pushR9();
+        emitter.pushR10();
+        emitter.pushR11();
+        emitter.emitBytes(0x41, 0x54); // push r12
+        emitter.emitBytes(0x41, 0x55); // push r13
+        emitter.emitBytes(0x41, 0x56); // push r14
+        emitter.emitBytes(0x41, 0x57); // push r15
+    }
+
+    private static void emitPopAllGprs(X86Emitter emitter) {
+        emitter.emitBytes(0x41, 0x5F); // pop r15
+        emitter.emitBytes(0x41, 0x5E); // pop r14
+        emitter.emitBytes(0x41, 0x5D); // pop r13
+        emitter.emitBytes(0x41, 0x5C); // pop r12
+        emitter.popR11();
+        emitter.popR10();
+        emitter.popR9();
+        emitter.popR8();
+        emitter.popRbp();
+        emitter.popRdi();
+        emitter.popRsi();
+        emitter.popRdx();
+        emitter.popRcx();
+        emitter.popRbx();
+        emitter.popRax();
     }
 
     public static long addString(ByteArrayOutputStream rodata, long rodataBaseVaddr, String text) {
@@ -392,5 +522,8 @@ public final class KernelRuntimeEmitter {
     }
 
     public record NamedCallTarget(int dispOffset, String key) {
+    }
+
+    public record NamedAddrFixup(int imm64Offset, String key) {
     }
 }

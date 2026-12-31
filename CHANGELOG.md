@@ -4,6 +4,20 @@ All notable changes to JavaOS (**J-Core**) are documented in this file.
 
 ## [Unreleased]
 
+### Added — Phase 8: Hardware Interrupts & Preemptive Multitasking (v0.5)
+- **J-Interrupts & J-Timer (`kernel/j-core/interrupt/`):**
+  - `Interrupts`: legacy dual 8259A PIC remap/mask (`0x20`/`0x28`, mask `0xFF`), atomic `enterCritical`/`exitCritical`, safe `onUnexpectedIrq` (vectors `33..254`, sends EOI) and `onSpuriousIrq` (vector `255`, no EOI).
+  - `LocalApic`: `CPUID.01H:EDX[9]` check, `IA32_APIC_BASE` MSR (`0x1B`) enable, dedicated uncacheable 4 KiB MMIO mapping at `0xFFFF_FFFF_B000_0000`, 32-bit aligned `readReg`/`writeReg`, `TPR=0`, `SVR=0x1FF`, and `sendEoi()`.
+  - `ApicTimer`: periodic Local APIC timer on vector `32` (divide-by-16) with live tick counter.
+- **J-Task & J-Scheduler (`kernel/j-core/task/`):**
+  - `TaskLayout`, `TaskState`, `TaskManager`: 128-byte `.bss` TCB table (`MAX_TASKS=8`), lifecycle states (`FREE`, `READY`, `RUNNING`, `BLOCKED`, `TERMINATED`), per-task 16 KiB `RW+NX` VMM-mapped kernel stacks with unmapped 4 KiB guard pages, synthetic 160-byte `iretq` frames (`RFLAGS=0x202`, System V `RSP % 16 == 8`), and generic `taskBootstrap(KernelTaskBody)` entry via JVM-X vtable dispatch.
+  - `Scheduler`: round-robin preemptive scheduler driven directly from vector `32` IRQ stub, with `inScheduler` re-entrancy guard and `lockPreemption`/`unlockPreemption` critical-section deferral.
+  - 3 independent preemptive tasks (`AlphaTask`, `BetaTask`, `GammaTask`) executing distinct compute workloads with `IF=1` and zero voluntary yields.
+- **J-AOT & KernelRuntimeEmitter:**
+  - Added `emitTimerIrqStub` (15-GPR save, 16B alignment, `mov rsp, rax` context switch, `iretq`) and `emitSafeIrqStub` (`r12`-preserved alignment for unexpected/spurious IRQs).
+  - Added `NamedAddrFixup`, `Cpu` intrinsics (`cpuidEdx`, `readMsr`, `writeMsr`, `haltOnce`, `pause`, `readRflags`, `saveInterruptsAndDisable`, `restoreInterrupts`), `UnsafeMemory.readInt`/`writeInt`, `PortIo.inByte`, and `TaskManager` bootstrap/ref intrinsics.
+- **Verification:** `scripts/boot-smoke-test.ps1` passes all **18** COM1 markers on native Windows QEMU 11.2.0 (`kernel.elf` = `53,752` bytes; `ticks=14 switches=14 preempts=11 unexp=0 spur=0`, all 3 tasks terminate with `state=4`).
+
 ### Added — Phase 7: JVM-X Foundations & Kernel Heap (v0.4)
 - **JVM-X Module (`runtime/jvm-x`):** Independent Maven module (no `javaos-aot` dependency) defining canonical 16-byte `ObjectHeader`, `ArrayType`, `ClassMetadata` (inherited field offsets + vtable override slot preservation), and `RuntimeErrorCode` (2 JUnit 5 tests).
 - **J-Heap (`kernel/j-core/mem/JHeap.java`):** Bare-metal 256 KiB kernel heap backed by live `BareMetalPmm` + `BareMetalVmm`, bounded by unmapped leading (`0xA0000000`) and trailing (`0xA0041000`) 4 KiB guard pages, with 32/64/128/256B slab allocator, first-fit splitting free-list allocator, bump backing region, and double-free rejection.

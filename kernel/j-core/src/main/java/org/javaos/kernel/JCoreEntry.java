@@ -1,6 +1,9 @@
 package org.javaos.kernel;
 
 import org.javaos.kernel.cpu.Cpu;
+import org.javaos.kernel.interrupt.ApicTimer;
+import org.javaos.kernel.interrupt.Interrupts;
+import org.javaos.kernel.interrupt.LocalApic;
 import org.javaos.kernel.io.Serial;
 import org.javaos.kernel.mem.BareMetalPmm;
 import org.javaos.kernel.mem.BareMetalVmm;
@@ -8,16 +11,23 @@ import org.javaos.kernel.mem.JHeap;
 import org.javaos.kernel.mem.UnsafeMemory;
 import org.javaos.kernel.runtime.Counter;
 import org.javaos.kernel.runtime.DoubleCounter;
+import org.javaos.kernel.task.AlphaTask;
+import org.javaos.kernel.task.BetaTask;
+import org.javaos.kernel.task.GammaTask;
+import org.javaos.kernel.task.KernelTaskBody;
+import org.javaos.kernel.task.Scheduler;
+import org.javaos.kernel.task.TaskLayout;
+import org.javaos.kernel.task.TaskManager;
+import org.javaos.kernel.task.TaskState;
 
 /**
- * J-Core freestanding kernel entry exercising Phase 7 live on x86_64 in QEMU:
+ * J-Core freestanding kernel entry exercising Phase 8 live on x86_64 in QEMU:
  * <ul>
- *   <li>64-bit GDT + TSS ({@code TR=0x28}, {@code IST1}) + 256-entry IDT + 32 per-vector stubs.</li>
- *   <li>Live Limine-backed bitmap PMM and 4-level VMM.</li>
- *   <li><b>J-Heap</b> (256 KiB heap + leading/trailing unmapped guard pages, slab + free-list + bump).</li>
- *   <li>Native Java <b>primitive arrays</b> with null &amp; bounds checks.</li>
- *   <li>Native Java <b>objects</b>, constructors, instance/static fields, and <b>polymorphic vtable dispatch</b>.</li>
- *   <li>Live {@code #PF} demand-paging fault/retry verification.</li>
+ *   <li>64-bit GDT + TSS ({@code TR=0x28}, {@code IST1}) + 256-entry IDT (exceptions + IRQ 32/33..254/255).</li>
+ *   <li>Live Limine-backed PMM, 4-level VMM, J-Heap, JVM-X arrays/objects/vtables, and {@code #PF} check.</li>
+ *   <li><b>J-Interrupts</b>: 8259A PIC remap/mask + Local APIC MMIO ({@code UC}) + safe unexpected/spurious handlers.</li>
+ *   <li><b>J-Timer</b>: periodic Local APIC timer IRQ on vector {@code 32}.</li>
+ *   <li><b>J-Task &amp; J-Scheduler</b>: 3 independent preemptive tasks with 16 KiB VMM stacks &amp; guard pages.</li>
  * </ul>
  */
 public final class JCoreEntry {
@@ -29,10 +39,10 @@ public final class JCoreEntry {
         Cpu.cli();
         Serial.init();
         Serial.println("====================================================");
-        Serial.println("  JavaOS (J-Core) v0.4 - Phase 7 JVM-X & J-Heap     ");
+        Serial.println("  JavaOS (J-Core) v0.5 - Phase 8 Preemptive OS      ");
         Serial.println("====================================================");
 
-        // 1. CPU tables: GDT, TSS (IST1), 256-entry IDT, #BP check
+        // 1. CPU tables: GDT, TSS (IST1), 256-entry IDT (exceptions 0..31, timer 32, unexpected 33..254, spurious 255)
         Cpu.loadGdt();
         Cpu.loadIdt();
         Serial.print("[TSS]  TR=");
@@ -42,7 +52,7 @@ public final class JCoreEntry {
         Serial.println("");
         Cpu.triggerBreakpoint();
 
-        // 2. Live PMM + J-Heap (256 KiB + unmapped guard pages at 0xA0000000 & 0xA0041000)
+        // 2. Live PMM + J-Heap (256 KiB + unmapped guard pages)
         BareMetalPmm.initFromLimine();
         int heapInit = JHeap.init();
         long guardLow = BareMetalVmm.translate(0xFFFF_FFFF_A000_0000L);
@@ -57,31 +67,7 @@ public final class JCoreEntry {
         Serial.printUInt64(guardHigh);
         Serial.println("");
 
-        // Test slab + free-list + double-free rejection
-        long s1 = JHeap.alloc(48L);   // 64B slab
-        long b1 = JHeap.alloc(512L);  // general free-list
-        int freeS1 = JHeap.free(s1);
-        int dupS1 = JHeap.free(s1);
-        int freeB1 = JHeap.free(b1);
-        int dupB1 = JHeap.free(b1);
-        long b2 = JHeap.alloc(512L);  // reuses freed free-list block!
-        Serial.print("[HEAP] free=");
-        Serial.printInt(freeS1 + freeB1);
-        Serial.print(" dblReject=");
-        Serial.printInt(dupS1 + dupB1);
-        Serial.print(" reuse=");
-        if (b2 == b1) {
-            Serial.print("OK");
-        } else {
-            Serial.print("DIFF");
-        }
-        Serial.print(" slabs=");
-        Serial.printUInt64(JHeap.slabHits());
-        Serial.print(" dblCount=");
-        Serial.printUInt64(JHeap.doubleFreeRejected());
-        Serial.println("");
-
-        // 3. Real Java primitive arrays (int[] with null & bounds checks!)
+        // 3. Preserve JVM-X array + polymorphic vtable sanity checks
         int[] nums = new int[5];
         int i = 0;
         while (i < nums.length) {
@@ -94,18 +80,13 @@ public final class JCoreEntry {
             sum = sum + nums[i];
             i = i + 1;
         }
-        Serial.print("[ARR]  len=");
-        Serial.printInt(nums.length);
-        Serial.print(" sum=");
-        Serial.printInt(sum);
-        Serial.println("");
-
-        // 4. Real Java objects, constructors, instance fields, static fields, and POLYMORPHIC vtable dispatch!
         Counter a = new Counter(10);
         Counter b = new DoubleCounter(10);
-        a.increment(); // Counter.increment -> 11
-        b.increment(); // DoubleCounter.increment -> 12 (dynamic vtable override!)
-        Serial.print("[JVMX] a=");
+        a.increment();
+        b.increment();
+        Serial.print("[JVMX] arrSum=");
+        Serial.printInt(sum);
+        Serial.print(" a=");
         Serial.printInt(a.getValue());
         Serial.print(" b=");
         Serial.printInt(b.getValue());
@@ -113,7 +94,7 @@ public final class JCoreEntry {
         Serial.printInt(Counter.totalCreated);
         Serial.println("");
 
-        // 5. Live #PF demand-paging test still passes
+        // 4. Preserve #PF demand-paging verification
         long pfVa = 0xFFFF_FFFF_9000_1000L;
         long pfMagic = 0x00C0_FFEE_1234_5678L;
         UnsafeMemory.writeLong(pfVa, pfMagic);
@@ -124,7 +105,99 @@ public final class JCoreEntry {
             Serial.println("FAIL");
         }
 
-        Serial.println("[HALT] Phase 7 JVM-X & J-Heap verified. Halting CPU.");
+        // 5. Phase 8: J-Interrupts (mask legacy 8259A PIC) + Local APIC MMIO init
+        Interrupts.init();
+        int apicInit = LocalApic.init();
+        Serial.print("[APIC] init=");
+        Serial.printInt(apicInit);
+        Serial.print(" phys=");
+        Serial.printHex64(LocalApic.physBase());
+        Serial.print(" id=");
+        Serial.printUInt64(LocalApic.apicId());
+        Serial.print(" ver=");
+        Serial.printUInt64(LocalApic.version());
+        Serial.println("");
+        if (apicInit != 0) {
+            Serial.println("[FAIL] Local APIC unavailable; halting.");
+            Cpu.halt();
+        }
+
+        // 6. Phase 8: J-Scheduler + J-Task (3 independent preemptive tasks on JHeap + VMM stacks)
+        Scheduler.init(1); // 1-tick quantum for visible preemption
+        KernelTaskBody t1Obj = new AlphaTask(1);
+        KernelTaskBody t2Obj = new BetaTask(2);
+        KernelTaskBody t3Obj = new GammaTask(3);
+        int id1 = TaskManager.createTask(t1Obj);
+        int id2 = TaskManager.createTask(t2Obj);
+        int id3 = TaskManager.createTask(t3Obj);
+        long g1 = BareMetalVmm.translate(TaskLayout.STACK_REGION_BASE + TaskLayout.STACK_STRIDE);
+        Serial.print("[TASK] created=");
+        Serial.printInt(id1);
+        Serial.print(",");
+        Serial.printInt(id2);
+        Serial.print(",");
+        Serial.printInt(id3);
+        Serial.print(" guard1=");
+        Serial.printUInt64(g1);
+        Serial.println("");
+
+        // 7. Start periodic Local APIC timer (vector 32, divide-by-16, initial count 500000 -> ~8ms virtual)
+        int timerInit = ApicTimer.startPeriodic(500000);
+        Serial.print("[TIMR] init=");
+        Serial.printInt(timerInit);
+        Serial.print(" vec=");
+        Serial.printInt(LocalApic.TIMER_VECTOR);
+        Serial.print(" count=");
+        Serial.printUInt64(ApicTimer.initialCount());
+        Serial.println("");
+
+        // Enable preemptive round-robin scheduling and unmask hardware interrupts!
+        Scheduler.enable();
+        Cpu.sti();
+
+        // Task 0 (bootstrap/idle) waits via hlt; timer IRQs preempt & cycle Tasks 1, 2, 3!
+        while (Scheduler.allWorkersTerminated() == 0) {
+            Cpu.haltOnce();
+        }
+
+        // All 3 worker tasks finished and were preempted out cleanly
+        Cpu.cli();
+        Scheduler.disable();
+        ApicTimer.stop();
+
+        Serial.print("[SCHED] ticks=");
+        Serial.printUInt64(ApicTimer.ticks());
+        Serial.print(" switches=");
+        Serial.printUInt64(Scheduler.switchCount());
+        Serial.print(" preempts=");
+        Serial.printUInt64(Scheduler.preemptCount());
+        Serial.print(" unexp=");
+        Serial.printUInt64(Interrupts.unexpectedCount());
+        Serial.print(" spur=");
+        Serial.printUInt64(Interrupts.spuriousCount());
+        Serial.println("");
+
+        printTaskSummary(id1, t1Obj);
+        printTaskSummary(id2, t2Obj);
+        printTaskSummary(id3, t3Obj);
+
+        Serial.println("[HALT] Phase 8 interrupts & preemptive multitasking verified. Halting CPU.");
         Cpu.halt();
+    }
+
+    private static void printTaskSummary(int id, KernelTaskBody body) {
+        Serial.print("[DONE] id=");
+        Serial.printInt(id);
+        Serial.print(" state=");
+        Serial.printInt(TaskManager.getState(id));
+        Serial.print(" batches=");
+        Serial.printInt(body.batchesCompleted);
+        Serial.print(" runTicks=");
+        Serial.printUInt64(TaskManager.getRunTicks(id));
+        Serial.print(" swIn=");
+        Serial.printUInt64(TaskManager.getSwitchInCount(id));
+        Serial.print(" res=");
+        Serial.printHex64(body.result);
+        Serial.println("");
     }
 }

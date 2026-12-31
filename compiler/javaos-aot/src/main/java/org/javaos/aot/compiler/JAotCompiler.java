@@ -15,6 +15,7 @@ import org.javaos.aot.bytecode.ClassFile.FieldInfo;
 import org.javaos.aot.bytecode.ClassFile.MemberRef;
 import org.javaos.aot.bytecode.ClassFile.MethodInfo;
 import org.javaos.aot.bytecode.Opcodes;
+import org.javaos.aot.compiler.KernelRuntimeEmitter.NamedAddrFixup;
 import org.javaos.aot.compiler.KernelRuntimeEmitter.NamedCallTarget;
 import org.javaos.aot.compiler.KernelRuntimeEmitter.Rel32Patch;
 import org.javaos.elf.builder.Elf64ImageBuilder;
@@ -55,6 +56,14 @@ public final class JAotCompiler {
 
     private static final String PF_CALLBACK_KEY =
             "org/javaos/kernel/mem/BareMetalVmm.handleTestPageFault(J)V";
+    private static final String TIMER_CALLBACK_KEY =
+            "org/javaos/kernel/task/Scheduler.onTimerTick(J)J";
+    private static final String UNEXPECTED_IRQ_CALLBACK_KEY =
+            "org/javaos/kernel/interrupt/Interrupts.onUnexpectedIrq()V";
+    private static final String SPURIOUS_IRQ_CALLBACK_KEY =
+            "org/javaos/kernel/interrupt/Interrupts.onSpuriousIrq()V";
+    private static final String TASK_BOOTSTRAP_KEY =
+            "org/javaos/kernel/task/TaskManager.taskBootstrap(Lorg/javaos/kernel/task/KernelTaskBody;)V";
     private static final String HEAP_ALLOC_KEY =
             "org/javaos/kernel/mem/JHeap.alloc(J)J";
 
@@ -115,12 +124,22 @@ public final class JAotCompiler {
         boolean hasPfCallback = classFiles.stream().anyMatch(cf ->
                 cf.thisClassName().equals("org/javaos/kernel/mem/BareMetalVmm")
                         && cf.findMethod("handleTestPageFault", "(J)V").isPresent());
+        boolean hasTimerCallback = classFiles.stream().anyMatch(cf ->
+                cf.thisClassName().equals("org/javaos/kernel/task/Scheduler")
+                        && cf.findMethod("onTimerTick", "(J)J").isPresent());
+        boolean hasUnexpectedIrqCallback = classFiles.stream().anyMatch(cf ->
+                cf.thisClassName().equals("org/javaos/kernel/interrupt/Interrupts")
+                        && cf.findMethod("onUnexpectedIrq", "()V").isPresent());
+        boolean hasSpuriousIrqCallback = classFiles.stream().anyMatch(cf ->
+                cf.thisClassName().equals("org/javaos/kernel/interrupt/Interrupts")
+                        && cf.findMethod("onSpuriousIrq", "()V").isPresent());
 
         X86Emitter emitter = new X86Emitter();
         ByteArrayOutputStream rodata = new ByteArrayOutputStream();
         Map<String, Long> stringPool = new LinkedHashMap<>();
         List<Rel32Patch> patches = new ArrayList<>();
         List<NamedCallTarget> namedCallFixups = new ArrayList<>();
+        List<NamedAddrFixup> namedAddrFixups = new ArrayList<>();
         Map<String, Integer> routineOffsets = new HashMap<>();
 
         int entryJumpPatch = emitter.jmpRel32(0);
@@ -180,8 +199,12 @@ public final class JAotCompiler {
 
         int[] stubOffsets = KernelRuntimeEmitter.emitExceptionStubs(emitter, isrCommonOff, patches);
 
-        int defaultHandlerOff = emitter.position();
-        emitter.iretq();
+        int timerStubOff = KernelRuntimeEmitter.emitTimerIrqStub(
+                emitter, namedCallFixups, hasTimerCallback ? TIMER_CALLBACK_KEY : null);
+        int unexpectedStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
+                emitter, namedCallFixups, hasUnexpectedIrqCallback ? UNEXPECTED_IRQ_CALLBACK_KEY : null);
+        int spuriousStubOff = KernelRuntimeEmitter.emitSafeIrqStub(
+                emitter, namedCallFixups, hasSpuriousIrqCallback ? SPURIOUS_IRQ_CALLBACK_KEY : null);
 
         int loadGdtOff = emitter.position();
         KernelRuntimeEmitter.emitLoadGdtAndTssRoutine(emitter, KERNEL_DATA_VADDR + KernelRuntimeEmitter.GDTR_OFFSET);
@@ -193,7 +216,9 @@ public final class JAotCompiler {
                 KERNEL_DATA_VADDR,
                 KERNEL_TEXT_VADDR,
                 stubOffsets,
-                KERNEL_TEXT_VADDR + defaultHandlerOff,
+                KERNEL_TEXT_VADDR + timerStubOff,
+                KERNEL_TEXT_VADDR + unexpectedStubOff,
+                KERNEL_TEXT_VADDR + spuriousStubOff,
                 writeGateOff);
         routineOffsets.put("loadIdt", loadIdtOff);
 
@@ -204,7 +229,7 @@ public final class JAotCompiler {
 
         CompilationContext ctx = new CompilationContext(
                 metadataMap, vtableAddrs, staticFieldAddrs, routineOffsets,
-                crlfAddr, emitter, rodata, stringPool, patches, namedCallFixups);
+                crlfAddr, emitter, rodata, stringPool, patches, namedCallFixups, namedAddrFixups);
 
         compileMethod(entryClass, entry, true, ctx, methodOffsets);
 
@@ -214,6 +239,9 @@ public final class JAotCompiler {
             }
             for (MethodInfo method : cf.methods()) {
                 if (method.name().equals("<clinit>")) {
+                    continue;
+                }
+                if (isIntrinsicMethod(cf.thisClassName(), method.name(), method.descriptor())) {
                     continue;
                 }
                 if (cf.thisClassName().equals(entryClassName)
@@ -237,6 +265,16 @@ public final class JAotCompiler {
                 throw new AotCompilationException("Unresolved method call: " + fixup.key());
             }
             X86Emitter.patchInt32LE(textBytes, fixup.dispOffset(), target - (fixup.dispOffset() + 4));
+        }
+
+        for (NamedAddrFixup fixup : namedAddrFixups) {
+            Integer target = methodOffsets.get(fixup.key());
+            if (target == null) {
+                throw new AotCompilationException("Unresolved method address reference: " + fixup.key());
+            }
+            long addr = KERNEL_TEXT_VADDR + target;
+            X86Emitter.patchInt32LE(textBytes, fixup.imm64Offset(), (int) addr);
+            X86Emitter.patchInt32LE(textBytes, fixup.imm64Offset() + 4, (int) (addr >>> 32));
         }
 
         // Build .data including GDT, TSS, IDT, and real populated per-class vtables
@@ -881,9 +919,46 @@ public final class JAotCompiler {
                 emitter.emitBytes(0x88, 0xC8);
                 emitter.outDxAl();
             }
+            case "org/javaos/kernel/io/PortIo.inByte(I)I" -> {
+                emitter.popRdx();
+                emitter.emitBytes(0x31, 0xC0); // xor eax, eax
+                emitter.inAlDx();
+                emitter.pushRax();
+            }
             case "org/javaos/kernel/cpu/Cpu.cli()V" -> emitter.cli();
             case "org/javaos/kernel/cpu/Cpu.sti()V" -> emitter.sti();
             case "org/javaos/kernel/cpu/Cpu.halt()V" -> emitter.emitInfiniteHalt();
+            case "org/javaos/kernel/cpu/Cpu.haltOnce()V" -> emitter.hlt();
+            case "org/javaos/kernel/cpu/Cpu.pause()V" -> emitter.emitBytes(0xF3, 0x90);
+            case "org/javaos/kernel/cpu/Cpu.readRflags()J" -> emitter.emitBytes(0x9C); // pushfq
+            case "org/javaos/kernel/cpu/Cpu.saveInterruptsAndDisable()J" -> {
+                emitter.emitBytes(0x9C); // pushfq
+                emitter.cli();
+            }
+            case "org/javaos/kernel/cpu/Cpu.restoreInterrupts(J)V" -> emitter.emitBytes(0x9D); // popfq
+            case "org/javaos/kernel/cpu/Cpu.cpuidEdx(I)I" -> {
+                emitter.popRax();                    // eax = leaf
+                emitter.pushRbx();                   // save rbx
+                emitter.emitBytes(0x31, 0xC9);       // xor ecx, ecx
+                emitter.emitBytes(0x0F, 0xA2);       // cpuid
+                emitter.emitBytes(0x89, 0xD0);       // mov eax, edx (zero-extended)
+                emitter.popRbx();
+                emitter.pushRax();
+            }
+            case "org/javaos/kernel/cpu/Cpu.readMsr(I)J" -> {
+                emitter.popRcx();                    // ecx = msr
+                emitter.emitBytes(0x0F, 0x32);       // rdmsr -> edx:eax
+                emitter.emitBytes(0x48, 0xC1, 0xE2, 32); // shl rdx, 32
+                emitter.emitBytes(0x48, 0x09, 0xD0); // or rax, rdx
+                emitter.pushRax();
+            }
+            case "org/javaos/kernel/cpu/Cpu.writeMsr(IJ)V" -> {
+                emitter.popRax();                    // rax = value
+                emitter.popRcx();                    // ecx = msr
+                emitter.emitBytes(0x48, 0x89, 0xC2); // mov rdx, rax
+                emitter.emitBytes(0x48, 0xC1, 0xEA, 32); // shr rdx, 32
+                emitter.emitBytes(0x0F, 0x30);       // wrmsr
+            }
             case "org/javaos/kernel/cpu/Cpu.loadGdt()V" ->
                     emitter.callRel32(routineOffsets.get("loadGdt") - (emitter.position() + 5));
             case "org/javaos/kernel/cpu/Cpu.loadIdt()V" ->
@@ -921,6 +996,16 @@ public final class JAotCompiler {
                 emitter.popRdi();
                 emitter.emitBytes(0x40, 0x88, 0x37);
             }
+            case "org/javaos/kernel/mem/UnsafeMemory.readInt(J)I" -> {
+                emitter.popRdi();
+                emitter.emitBytes(0x8B, 0x07);       // mov eax, [rdi] (zero-extended into rax)
+                emitter.pushRax();
+            }
+            case "org/javaos/kernel/mem/UnsafeMemory.writeInt(JI)V" -> {
+                emitter.popRsi();
+                emitter.popRdi();
+                emitter.emitBytes(0x89, 0x37);       // mov [rdi], esi
+            }
             case "org/javaos/kernel/mem/UnsafeMemory.readLong(J)J" -> {
                 emitter.popRdi();
                 emitter.emitBytes(0x48, 0x8B, 0x07);
@@ -932,6 +1017,16 @@ public final class JAotCompiler {
                 emitter.emitBytes(0x48, 0x89, 0x37);
             }
             case "org/javaos/kernel/mem/UnsafeMemory.bssBase()J" -> pushLong(emitter, PMM_BITMAP_VADDR);
+            case "org/javaos/kernel/task/TaskManager.bootstrapAddress()J" -> {
+                emitter.emitBytes(0x48, 0xB8);       // mov rax, imm64
+                int immOff = emitter.position();
+                emitter.emitInt64LE(0L);
+                ctx.namedAddrFixups().add(new NamedAddrFixup(immOff, TASK_BOOTSTRAP_KEY));
+                emitter.pushRax();
+            }
+            case "org/javaos/kernel/task/TaskManager.unsafeRefToLong(Lorg/javaos/kernel/task/KernelTaskBody;)J" -> {
+                // Reference is already a 64-bit pointer on top of the operand stack.
+            }
             case "org/javaos/kernel/boot/LimineBoot.getHhdmOffset()J" -> {
                 emitter.movRaxImm64(KERNEL_LIMINE_VADDR + LimineProtocol.HHDM_RESPONSE_PTR_OFFSET);
                 emitter.emitBytes(0x48, 0x8B, 0x00);
@@ -1002,6 +1097,13 @@ public final class JAotCompiler {
                 || owner.equals("org/javaos/kernel/cpu/Cpu")
                 || owner.equals("org/javaos/kernel/mem/UnsafeMemory")
                 || owner.equals("org/javaos/kernel/boot/LimineBoot");
+    }
+
+    private static boolean isIntrinsicMethod(String owner, String name, String descriptor) {
+        return owner.equals("org/javaos/kernel/task/TaskManager")
+                && ((name.equals("bootstrapAddress") && descriptor.equals("()J"))
+                || (name.equals("unsafeRefToLong")
+                && descriptor.equals("(Lorg/javaos/kernel/task/KernelTaskBody;)J")));
     }
 
     private static void emitLdc(ClassFile cf, int index, CompilationContext ctx) {
@@ -1179,6 +1281,7 @@ public final class JAotCompiler {
             ByteArrayOutputStream rodata,
             Map<String, Long> stringPool,
             List<Rel32Patch> patches,
-            List<NamedCallTarget> namedCallFixups) {
+            List<NamedCallTarget> namedCallFixups,
+            List<NamedAddrFixup> namedAddrFixups) {
     }
 }
