@@ -14,7 +14,6 @@ class X86EmitterTest {
     void emitsExactInfiniteHaltEncoding() {
         X86Emitter emitter = new X86Emitter();
         emitter.emitInfiniteHalt();
-        // cli (FA), hlt (F4), jmp rel8 -3 (EB FD)
         assertArrayEquals(new byte[]{(byte) 0xFA, (byte) 0xF4, (byte) 0xEB, (byte) 0xFD}, emitter.toByteArray());
     }
 
@@ -22,7 +21,6 @@ class X86EmitterTest {
     void emitsExactPortOutByteEncoding() {
         X86Emitter emitter = new X86Emitter();
         emitter.emitPortOutByte(0x3F8, 0x41);
-        // mov dx, 0x03F8 (66 BA F8 03), mov al, 0x41 (B0 41), out dx, al (EE)
         assertArrayEquals(
                 new byte[]{0x66, (byte) 0xBA, (byte) 0xF8, 0x03, (byte) 0xB0, 0x41, (byte) 0xEE},
                 emitter.toByteArray());
@@ -41,22 +39,18 @@ class X86EmitterTest {
     }
 
     @Test
-    void com1WriteStringRoutineHasExactBranchDisplacements() {
+    void com1WriteStringRoutinePreservesRegistersAndEndsWithRet() {
         X86Emitter emitter = new X86Emitter();
         emitter.emitCom1WriteStringRoutine();
         byte[] code = emitter.toByteArray();
-        // Total length: 2+2+2 + 4+1+2+2 + 4+2+1+3+2 + 1 = 28 bytes
-        assertEquals(28, code.length);
-        // jz done at offset 4..5 targets ret at offset 27: 6 + 21 = 27
-        assertEquals(0x74, Byte.toUnsignedInt(code[4]));
-        assertEquals(27 - 6, Byte.toUnsignedInt(code[5]));
-        // jz wait_thr at offset 13..14 targets in al, dx at offset 10: 15 + (-5) = 10
-        assertEquals(0x74, Byte.toUnsignedInt(code[13]));
-        assertEquals((byte) -5, code[14]);
-        // jmp load_loop at offset 25..26 targets offset 0: 27 + (-27) = 0
-        assertEquals(0xEB, Byte.toUnsignedInt(code[25]));
-        assertEquals((byte) -27, code[26]);
-        // ret at offset 27
-        assertEquals(0xC3, Byte.toUnsignedInt(code[27]));
+        // 4 pushes + 28-byte loop/ret + 4 pops + ret = 4 + 27 + 4 + 1 = 36 bytes
+        assertEquals(36, code.length);
+        assertEquals(0x50, Byte.toUnsignedInt(code[0]));  // push rax
+        assertEquals(0x53, Byte.toUnsignedInt(code[1]));  // push rbx
+        assertEquals(0x52, Byte.toUnsignedInt(code[2]));  // push rdx
+        assertEquals(0x56, Byte.toUnsignedInt(code[3]));  // push rsi
+        assertEquals(0x74, Byte.toUnsignedInt(code[8]));  // jz done
+        assertEquals(21, Byte.toUnsignedInt(code[9]));    // skips 21 bytes to pop rsi
+        assertEquals(0xC3, Byte.toUnsignedInt(code[35])); // ret
     }
 }

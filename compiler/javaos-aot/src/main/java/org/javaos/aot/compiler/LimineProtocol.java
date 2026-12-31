@@ -6,7 +6,16 @@ import java.nio.ByteOrder;
 /**
  * Constants and request-block builder for the Limine boot protocol (v12 compatible).
  *
- * <p>Values are taken directly from the official {@code limine.h} header.</p>
+ * <p>All magic IDs and struct field offsets are taken verbatim from the official {@code limine.h}.</p>
+ *
+ * <p>Layout of {@code .limine_requests} at {@code baseVaddr}:</p>
+ * <pre>
+ *   0x00 (32B): LIMINE_REQUESTS_START_MARKER
+ *   0x20 (24B): LIMINE_BASE_REVISION(N)
+ *   0x38 (48B): limine_hhdm_request   (response pointer at offset 0x60)
+ *   0x68 (48B): limine_memmap_request (response pointer at offset 0x90)
+ *   0x98 (16B): LIMINE_REQUESTS_END_MARKER
+ * </pre>
  */
 public final class LimineProtocol {
 
@@ -20,28 +29,78 @@ public final class LimineProtocol {
     private static final long BASE_REV_0 = 0xf9562b2d5c95a6c8L;
     private static final long BASE_REV_1 = 0x6a7b384944536bdcL;
 
+    // LIMINE_COMMON_MAGIC (2 x uint64)
+    private static final long COMMON_0 = 0xc7b1dd30df4c8b88L;
+    private static final long COMMON_1 = 0x0a82e883a194f07bL;
+
+    // LIMINE_HHDM_REQUEST_ID
+    private static final long HHDM_2 = 0x48dcf1cb8ad2b852L;
+    private static final long HHDM_3 = 0x63984e959a98244bL;
+
+    // LIMINE_MEMMAP_REQUEST_ID
+    private static final long MEMMAP_2 = 0x67cf3d9d378a806fL;
+    private static final long MEMMAP_3 = 0xe304acdfc50c3c62L;
+
     // LIMINE_REQUESTS_END_MARKER (2 x uint64)
     private static final long END_0 = 0xadc0e0531bb10d03L;
     private static final long END_1 = 0x9572709f31764c62L;
+
+    /** Byte offset of {@code limine_hhdm_request.response} within {@code .limine_requests}. */
+    public static final int HHDM_RESPONSE_PTR_OFFSET = 0x60;
+
+    /** Byte offset of {@code limine_memmap_request.response} within {@code .limine_requests}. */
+    public static final int MEMMAP_RESPONSE_PTR_OFFSET = 0x90;
+
+    /** Byte offset of {@code LIMINE_REQUESTS_START_MARKER}. */
+    public static final int START_MARKER_OFFSET = 0x00;
+
+    /** Byte offset of {@code LIMINE_BASE_REVISION(N).revision}. */
+    public static final int BASE_REVISION_VALUE_OFFSET = 0x30;
+
+    /** Total serialized size in bytes of the requests section. */
+    public static final int SECTION_SIZE = 0xA8;
 
     private LimineProtocol() {
     }
 
     /**
-     * Emits a minimal {@code .limine_requests} section containing start marker,
-     * base revision descriptor, and end marker.
+     * Emits the {@code .limine_requests} section containing start marker, base revision,
+     * HHDM request, memory map request, and end marker.
      */
     public static byte[] buildMinimalRequestsSection(long baseRevision) {
-        ByteBuffer buf = ByteBuffer.allocate(9 * Long.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer buf = ByteBuffer.allocate(SECTION_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+
+        // 0x00: Start marker
         buf.putLong(START_0);
         buf.putLong(START_1);
         buf.putLong(START_2);
         buf.putLong(START_3);
+
+        // 0x20: Base revision
         buf.putLong(BASE_REV_0);
         buf.putLong(BASE_REV_1);
         buf.putLong(baseRevision);
+
+        // 0x38: HHDM request (revision = 0, response = NULL)
+        buf.putLong(COMMON_0);
+        buf.putLong(COMMON_1);
+        buf.putLong(HHDM_2);
+        buf.putLong(HHDM_3);
+        buf.putLong(0L);
+        buf.putLong(0L);
+
+        // 0x68: Memmap request (revision = 0, response = NULL)
+        buf.putLong(COMMON_0);
+        buf.putLong(COMMON_1);
+        buf.putLong(MEMMAP_2);
+        buf.putLong(MEMMAP_3);
+        buf.putLong(0L);
+        buf.putLong(0L);
+
+        // 0x98: End marker
         buf.putLong(END_0);
         buf.putLong(END_1);
+
         return buf.array();
     }
 }

@@ -4,6 +4,20 @@ All notable changes to JavaOS (**J-Core**) are documented in this file.
 
 ## [Unreleased]
 
+### Added — Phase 5: Kernel Foundations (v0.2)
+- **J-AOT Expanded Backend (`compiler/javaos-aot`):**
+  - Added stack-frame-based compilation supporting local variables (`iload*`, `istore*`, `iinc`), operand stack ops (`pop`, `dup`, `swap`), integer ALU & bitwise ops (`iadd`, `isub`, `imul`, `idiv`, `irem`, `ineg`, `iand`, `ior`, `ixor`, `ishl`, `ishr`, `iushr`), conditional branches/loops (`goto`, `ifeq..ifle`, `if_icmpeq..if_icmple`), `ireturn`, and multi-method static invocation (up to 6 `int` args).
+  - Added `KernelRuntimeEmitter` emitting 64-bit GDT, GDTR, IDTR, 256-entry IDT, resumable `#BP` (vector 3) handler, fatal exception diagnostic handler (`CR2` + top-of-stack), and Limine v12 HHDM + memmap + `CR3` reporter.
+  - Added `LimineProtocol` HHDM and Memmap request structs (`0xA8`-byte `.limine_requests`).
+  - Added register-preserving COM1 formatting helpers (`printInt`, `printHex32`, `printHex64`, `printUInt64Dec`).
+- **J-Core Foundations (`kernel/j-core`):**
+  - Added host-tested x86_64 descriptor models (`GdtDescriptor`, `IdtGateDescriptor`, `ExceptionVector`) with 4 JUnit 5 tests.
+  - Added `LimineBoot.printInfo()`, `Cpu.loadGdt()`, `Cpu.loadIdt()`, `Cpu.triggerBreakpoint()`, `Serial.printInt()`, `Serial.printHex32()`.
+  - Updated `JCoreEntry._start()` to test GDT, IDT, live `#BP` exception catch/resume, `sumRange(1,10)=55`, `factorial(5)=120`, `bitwiseCheck(0x0F,0x33)=0x0000003C`, CR3, Limine HHDM, and Limine memmap in QEMU.
+- **J-Memory Module (`memory/j-memory`):**
+  - Added new Maven module with Limine memmap types, bitmap 4 KiB `PhysicalFrameAllocator`, and x86_64 4-level paging models (`VirtualAddress`, `PageTableFlags`, `PageTableEntry`, `PageTable`) with 6 JUnit 5 tests.
+- **Verification:** `mvn --batch-mode clean test` passes **39/39** JUnit 5 tests across 5 active modules; `scripts/boot-smoke-test.ps1` passes all **11** COM1 markers on native Windows QEMU 11.2.0 + EDK2 OVMF + Limine `v12.12.0`.
+
 ### Added
 - **First Native Kernel Boot Verified (Phase 4):** Booted `build/esp/` (`JCoreEntry._start()` → **J-AOT** → **J-ELF** → **Limine v12.12.0**) inside **QEMU 10.2.1 + EDK2 OVMF** and captured full COM1 serial banner + halt output (726 bytes).
 - **Automated Boot Smoke Test:** Added `scripts/boot-smoke-test.ps1` and VS Code task `JavaOS: Boot Smoke Test (UEFI + COM1)`.

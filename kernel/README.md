@@ -1,6 +1,6 @@
 # Kernel (`kernel/`)
 
-**Status:** `Tested` (Bootstrap entry `JCoreEntry._start()` boots under QEMU 10.2.1 + EDK2 OVMF + Limine v12.12.0 and outputs verified COM1 serial banner before halting)
+**Status:** `Tested` (Phase 5 foundations verified in native Windows QEMU 11.2.0: GDT, 256-entry IDT, live `#BP` exception catch/resume, compiled loops/arithmetic/calls, CR3, Limine HHDM & memmap)
 
 This directory contains **J-Core**, the independent x86_64 native operating system kernel for JavaOS.
 

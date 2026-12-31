@@ -24,6 +24,8 @@ public record ClassFile(
             int accessFlags,
             String name,
             String descriptor,
+            int maxStack,
+            int maxLocals,
             byte[] codeBytes) {
 
         public boolean isStatic() {

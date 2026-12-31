@@ -1,10 +1,11 @@
 package org.javaos.aot.bytecode;
 
 /**
- * Subset of JVM bytecode opcodes referenced by J-AOT.
+ * JVM bytecode opcodes supported and recognized by J-AOT.
  */
 public final class Opcodes {
 
+    // Constants
     public static final int NOP = 0x00;
     public static final int ICONST_M1 = 0x02;
     public static final int ICONST_0 = 0x03;
@@ -17,6 +18,62 @@ public final class Opcodes {
     public static final int SIPUSH = 0x11;
     public static final int LDC = 0x12;
     public static final int LDC_W = 0x13;
+
+    // Local loads
+    public static final int ILOAD = 0x15;
+    public static final int ILOAD_0 = 0x1A;
+    public static final int ILOAD_1 = 0x1B;
+    public static final int ILOAD_2 = 0x1C;
+    public static final int ILOAD_3 = 0x1D;
+
+    // Local stores
+    public static final int ISTORE = 0x36;
+    public static final int ISTORE_0 = 0x3B;
+    public static final int ISTORE_1 = 0x3C;
+    public static final int ISTORE_2 = 0x3D;
+    public static final int ISTORE_3 = 0x3E;
+
+    // Operand stack manipulation
+    public static final int POP = 0x57;
+    public static final int DUP = 0x59;
+    public static final int SWAP = 0x5F;
+
+    // Integer arithmetic & bitwise
+    public static final int IADD = 0x60;
+    public static final int ISUB = 0x64;
+    public static final int IMUL = 0x68;
+    public static final int IDIV = 0x6C;
+    public static final int IREM = 0x70;
+    public static final int INEG = 0x74;
+    public static final int ISHL = 0x78;
+    public static final int ISHR = 0x7A;
+    public static final int IUSHR = 0x7C;
+    public static final int IAND = 0x7E;
+    public static final int IOR = 0x80;
+    public static final int IXOR = 0x82;
+    public static final int IINC = 0x84;
+
+    // Conditional branches (compare with 0)
+    public static final int IFEQ = 0x99;
+    public static final int IFNE = 0x9A;
+    public static final int IFLT = 0x9B;
+    public static final int IFGE = 0x9C;
+    public static final int IFGT = 0x9D;
+    public static final int IFLE = 0x9E;
+
+    // Conditional branches (compare two ints)
+    public static final int IF_ICMPEQ = 0x9F;
+    public static final int IF_ICMPNE = 0xA0;
+    public static final int IF_ICMPLT = 0xA1;
+    public static final int IF_ICMPGE = 0xA2;
+    public static final int IF_ICMPGT = 0xA3;
+    public static final int IF_ICMPLE = 0xA4;
+
+    // Unconditional jump
+    public static final int GOTO = 0xA7;
+
+    // Returns & invocations
+    public static final int IRETURN = 0xAC;
     public static final int RETURN = 0xB1;
     public static final int INVOKESTATIC = 0xB8;
 

@@ -100,3 +100,14 @@ This log documents major architectural choices for JavaOS, their context, reason
 - **Consequences:**
   - *Positive:* Simpler JUnit 5 discovery in Maven and VS Code Test Runner; fewer premature module boundary edits.
   - *Trade-off:* JPMS encapsulation checks are deferred until a later milestone.
+
+---
+
+## ADR-010: Fixed 8-Byte Stack Slots and Register-Preserving Runtime Helpers in J-AOT
+
+- **Status:** Accepted
+- **Context:** Phase 5 requires J-AOT to compile Java local variables, loops, conditionals, integer arithmetic, bitwise operations, and multi-method static calls reliably without introducing a complex register allocator prematurely.
+- **Decision:** Allocate 8 bytes per JVM local slot inside a 16-byte-aligned System V frame (`push rbp; mov rbp, rsp; sub rsp, frameSize`), evaluate expressions using the hardware stack (`push rax` / `pop rax`), pass up to 6 `int` arguments in `rdi..r9`, and make all COM1/runtime helper routines preserve caller-visible registers.
+- **Consequences:**
+  - *Positive:* Simple, predictable codegen; verified live inside QEMU with `sumRange(1,10)=55`, `factorial(5)=120`, and `bitwiseCheck(0x0F,0x33)=0x0000003C`.
+  - *Trade-off:* Higher instruction count and stack traffic than register-allocated code; acceptable until an optimizing IR is added.

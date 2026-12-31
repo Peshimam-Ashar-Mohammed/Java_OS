@@ -13,13 +13,23 @@ public final class Serial {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
 
-    /** Writes a constant UTF-8 string directly to COM1 without a trailing newline. */
+    /** Writes a UTF-8 string directly to COM1 without a trailing newline. */
     public static void print(String message) {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
 
-    /** Writes a constant UTF-8 string followed by CRLF to COM1. */
+    /** Writes a UTF-8 string followed by CRLF to COM1. */
     public static void println(String message) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Writes a signed 32-bit decimal integer to COM1 (zero heap allocations). */
+    public static void printInt(int value) {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
+
+    /** Writes a 32-bit value formatted as {@code 0xXXXXXXXX} to COM1. */
+    public static void printHex32(int value) {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
 }

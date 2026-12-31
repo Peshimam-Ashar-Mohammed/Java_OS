@@ -80,8 +80,8 @@ public final class ClassFileParser {
                 int access = in.readUnsignedShort();
                 String name = cp.getUtf8(in.readUnsignedShort());
                 String desc = cp.getUtf8(in.readUnsignedShort());
-                byte[] code = readCodeAttribute(in, cp);
-                methods.add(new MethodInfo(access, name, desc, code));
+                CodeData codeData = readCodeAttribute(in, cp);
+                methods.add(new MethodInfo(access, name, desc, codeData.maxStack(), codeData.maxLocals(), codeData.code()));
             }
 
             return new ClassFile(minor, major, thisClass, superClass, cp, List.copyOf(methods));
@@ -125,15 +125,20 @@ public final class ClassFileParser {
         return new ConstantPool(entries);
     }
 
-    private static byte[] readCodeAttribute(DataInputStream in, ConstantPool cp) throws IOException {
+    private record CodeData(int maxStack, int maxLocals, byte[] code) {
+    }
+
+    private static CodeData readCodeAttribute(DataInputStream in, ConstantPool cp) throws IOException {
         int attrCount = in.readUnsignedShort();
+        int maxStack = 0;
+        int maxLocals = 0;
         byte[] code = new byte[0];
         for (int i = 0; i < attrCount; i++) {
             String attrName = cp.getUtf8(in.readUnsignedShort());
             long attrLen = Integer.toUnsignedLong(in.readInt());
             if ("Code".equals(attrName)) {
-                in.readUnsignedShort(); // max_stack
-                in.readUnsignedShort(); // max_locals
+                maxStack = in.readUnsignedShort();
+                maxLocals = in.readUnsignedShort();
                 int codeLen = in.readInt();
                 code = in.readNBytes(codeLen);
                 if (code.length != codeLen) {
@@ -146,7 +151,7 @@ public final class ClassFileParser {
                 skipBytes(in, attrLen);
             }
         }
-        return code;
+        return new CodeData(maxStack, maxLocals, code);
     }
 
     private static void skipAttributes(DataInputStream in) throws IOException {

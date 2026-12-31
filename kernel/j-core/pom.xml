@@ -15,7 +15,15 @@
     <packaging>jar</packaging>
 
     <name>JavaOS :: Kernel :: J-Core</name>
-    <description>Freestanding Java kernel entry and hardware intrinsic contracts compiled ahead-of-time by J-AOT.</description>
+    <description>Freestanding Java kernel entry, CPU descriptor models, and intrinsic contracts compiled ahead-of-time by J-AOT.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 
     <build>
         <plugins>

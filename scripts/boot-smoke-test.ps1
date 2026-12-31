@@ -46,12 +46,17 @@ if ([string]::IsNullOrWhiteSpace($content)) {
 }
 
 $expectedMarkers = @(
-    "JavaOS (J-Core) v0.1 - Native x86_64 Boot",
-    "[BOOT] Compiled with J-AOT from Java 21 bytecode",
-    "[BOOT] Packaged with J-ELF (pure-Java ELF64)",
-    "[BOOT] Limine UEFI handoff verified",
-    "[BOOT] COM1 serial console initialized (38400 8N1)",
-    "[HALT] Bootstrap milestone complete. Halting CPU."
+    "JavaOS (J-Core) v0.2 - Phase 5 Foundations",
+    "[GDT]  64-bit GDT loaded (CS=0x08, DS/SS=0x10)",
+    "[IDT]  256-entry IDT loaded with exception handlers",
+    "[IDT] Caught #BP (vector 3) at RIP=",
+    "[IDT]  Resumed cleanly after #BP exception",
+    "[JAOT] sumRange(1,10) = 55, factorial(5) = 120, bitwise = 0x0000003C",
+    "[VMM] Active CR3 (PML4 phys) = 0x",
+    "[BOOT] Limine HHDM offset    = 0x",
+    "[PMM] Limine memmap entries  =",
+    "[PMM] Total usable memory    =",
+    "[HALT] Phase 5 kernel foundations verified. Halting CPU."
 )
 
 $missing = @()

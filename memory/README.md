@@ -1,30 +1,36 @@
 # Memory Management (`memory/`)
 
-**Status:** `Planned`
+**Status:** `In Progress` (PMM + 4-level paging models implemented & unit-tested; bare-metal dynamic mapping next)
 
-This directory will contain the physical, virtual, and heap memory management subsystems for J-Core.
+This directory contains **J-Memory**, the physical and virtual memory management subsystem for JavaOS.
 
-## Purpose
+## Submodules
 
-Provide safe, deterministic, and isolated memory management on x86_64 hardware without relying on an external C runtime or standard `malloc`.
+| Path | Artifact ID | Status | Description |
+| :--- | :--- | :--- | :--- |
+| `j-memory/` | `org.javaos:javaos-memory` | `Tested` (Host-verified) | Limine memory map models, bitmap 4 KiB `PhysicalFrameAllocator`, and x86_64 4-level paging models (`VirtualAddress`, `PageTableFlags`, `PageTableEntry`, `PageTable`). |
 
-## Planned Responsibilities (Phase 6)
+## Implemented & Tested (6 JUnit 5 tests)
 
-- Parse and track the physical memory map supplied by the Limine bootloader.
-- Physical frame allocator (page-granularity bitmap or buddy/freelist design).
-- x86_64 4-level paging (`PML4` → `PDPT` → `PD` → `PT`) management and address-space isolation.
-- Higher-half kernel mapping and guard pages.
-- Kernel heap allocator supporting early freestanding allocations and eventual JVM-X heap backing.
-- Explicit bounds and safety contracts around raw address manipulation.
+- **Physical Memory Manager (`org.javaos.memory.pmm`):**
+  - `LimineMemmapType` & `LimineMemmapEntry` matching official `limine.h`.
+  - `PhysicalFrameAllocator`: bitmap allocator reserving frame `0` permanently, aligning `USABLE` regions inward to 4 KiB boundaries, and rejecting misaligned, out-of-range, and double-free operations.
+- **Virtual Memory Foundations (`org.javaos.memory.vmm`):**
+  - `VirtualAddress`: canonical 48-bit validation + `PML4/PDPT/PD/PT` index and offset extraction.
+  - `PageTableFlags`, `PageTableEntry`, and 512-entry `PageTable`.
 
-## Dependencies
+## Live QEMU Verification
 
-- `kernel/` (interrupts, page fault handling, panic reporting)
-- `boot/` (Limine memory map request)
+During Phase 5 boot, `JCoreEntry` queries Limine's real `limine_memmap_request` and `limine_hhdm_request` responses plus active `CR3`:
+- `CR3 (PML4 phys) = 0x000000000D990000`
+- `Limine HHDM offset = 0xFFFF800000000000`
+- `Limine memmap entries = 36`
+- `Total usable memory = 200 MiB` (256 MiB VM)
 
-## Note
+## Planned Next
 
-This directory is currently documentation-only and is not yet registered as a Maven module. No memory management code exists yet.
+- Compile PMM and page-table mapper into bare-metal J-Core code once J-AOT adds arrays and 64-bit `long` arithmetic.
+- Kernel heap allocator and guard pages.
 
 ## Related Documentation
 

@@ -1,6 +1,6 @@
 # Compiler Subsystem (`compiler/`)
 
-**Status:** `In Progress` (Initial bootstrap J-AOT compiler implemented & unit-tested)
+**Status:** `In Progress` (Phase 5 stack-frame J-AOT compiler implemented, unit-tested & verified live in QEMU)
 
 This directory hosts **J-AOT**, JavaOS's pure-Java ahead-of-time compilation toolchain.
 
