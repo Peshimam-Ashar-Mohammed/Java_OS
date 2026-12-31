@@ -22,4 +22,9 @@ public final class LimineBoot {
     public static long getRsdpResponse() {
         throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
     }
+
+    /** Returns pointer to {@code struct limine_framebuffer_response}, or 0 if unavailable. */
+    public static long getFramebufferResponse() {
+        throw new UnsupportedOperationException("Bare-metal J-AOT intrinsic");
+    }
 }

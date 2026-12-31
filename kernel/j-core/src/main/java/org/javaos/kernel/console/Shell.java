@@ -113,7 +113,7 @@ public final class Shell {
             cmdShutdown();
             return 1;
         }
-        Console.print("Unknown command: ");
+        Console.printError("Unknown command: ");
         int i = start;
         while (i < end && buf[i] != ' ') {
             Console.putChar(buf[i] & 0xFF);

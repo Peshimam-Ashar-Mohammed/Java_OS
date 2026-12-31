@@ -117,6 +117,14 @@ class JAotCompilerTest {
         long limineOff = buf.getLong(ElfConstants.ELF64_HEADER_SIZE + 2 * ElfConstants.ELF64_PROGRAM_HEADER_SIZE + 0x08);
         assertEquals(JAotCompiler.LIMINE_BASE_REVISION,
                 buf.getLong((int) limineOff + LimineProtocol.BASE_REVISION_VALUE_OFFSET));
+        assertEquals(LimineProtocol.SECTION_SIZE, LimineProtocol.buildMinimalRequestsSection(
+                JAotCompiler.LIMINE_BASE_REVISION).length);
+        ByteBuffer requests = ByteBuffer.wrap(
+                LimineProtocol.buildMinimalRequestsSection(JAotCompiler.LIMINE_BASE_REVISION))
+                .order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(0x9d5827dcd881dd75L, requests.getLong(0xD8));
+        assertEquals(0xa3148604f6fab11bL, requests.getLong(0xE0));
+        assertEquals(0L, requests.getLong(LimineProtocol.FRAMEBUFFER_RESPONSE_PTR_OFFSET));
 
         // Verify .data contains TSS descriptor (type 0x89) and IST1 = DF_IST1_STACK_TOP
         long dataOff = buf.getLong(ElfConstants.ELF64_HEADER_SIZE + 3 * ElfConstants.ELF64_PROGRAM_HEADER_SIZE + 0x08);

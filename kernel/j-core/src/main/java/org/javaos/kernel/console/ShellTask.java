@@ -22,7 +22,7 @@ public final class ShellTask extends KernelTaskBody {
         Console.println("");
         Console.println("JavaOS J-Shell ready. Type 'help' for commands.");
         while (IpcHub.stopFlag == 0L) {
-            Console.print("javaos> ");
+            Console.printPrompt();
             int len = Console.readLine(this.taskId, this.lineBuf);
             this.batchesCompleted = this.batchesCompleted + 1;
             int shouldStop = Shell.executeLine(this.lineBuf, len);

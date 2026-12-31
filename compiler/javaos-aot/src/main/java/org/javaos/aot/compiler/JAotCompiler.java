@@ -1085,6 +1085,11 @@ public final class JAotCompiler {
                 emitter.emitBytes(0x48, 0x8B, 0x00);
                 emitter.pushRax();
             }
+            case "org/javaos/kernel/boot/LimineBoot.getFramebufferResponse()J" -> {
+                emitter.movRaxImm64(KERNEL_LIMINE_VADDR + LimineProtocol.FRAMEBUFFER_RESPONSE_PTR_OFFSET);
+                emitter.emitBytes(0x48, 0x8B, 0x00);
+                emitter.pushRax();
+            }
             default -> {
                 List<ParamSpec> params = parseParams(ref.descriptor());
                 if (params.size() > 6) {

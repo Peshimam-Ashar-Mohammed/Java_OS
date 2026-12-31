@@ -3,6 +3,7 @@ package org.javaos.kernel.console;
 import org.javaos.kernel.driver.Keyboard;
 import org.javaos.kernel.interrupt.Interrupts;
 import org.javaos.kernel.io.Serial;
+import org.javaos.kernel.gui.ZenTheme;
 import org.javaos.kernel.mem.UnsafeMemory;
 
 /**
@@ -45,6 +46,22 @@ public final class Console {
     public static void println(String s) {
         long flags = Interrupts.enterCritical();
         Serial.println(s);
+        Interrupts.exitCritical(flags);
+    }
+
+    /** Prints the shell prompt in the ZenJavaOS primary purple when the terminal supports ANSI colors. */
+    public static void printPrompt() {
+        long flags = Interrupts.enterCritical();
+        writePrompt();
+        Interrupts.exitCritical(flags);
+    }
+
+    /** Prints an error label in the ZenJavaOS red token when the terminal supports ANSI colors. */
+    public static void printError(String message) {
+        long flags = Interrupts.enterCritical();
+        Serial.print(ZenTheme.ANSI_RED);
+        Serial.print(message);
+        Serial.print(ZenTheme.ANSI_RESET);
         Interrupts.exitCritical(flags);
     }
 
@@ -208,7 +225,7 @@ public final class Console {
     private static void redrawPromptAndLine(byte[] lineBuf, int len, int cursor) {
         long flags = Interrupts.enterCritical();
         Serial.putChar('\r');
-        Serial.print("javaos> ");
+        writePrompt();
         int i = 0;
         while (i < len) {
             Serial.putChar(lineBuf[i] & 0xFF);
@@ -224,6 +241,12 @@ public final class Console {
             back = back - 1;
         }
         Interrupts.exitCritical(flags);
+    }
+
+    private static void writePrompt() {
+        Serial.print(ZenTheme.ANSI_PRIMARY);
+        Serial.print("javaos> ");
+        Serial.print(ZenTheme.ANSI_RESET);
     }
 
     private static void saveHistory(byte[] lineBuf, int len) {

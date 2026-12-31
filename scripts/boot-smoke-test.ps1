@@ -14,7 +14,8 @@
 [CmdletBinding()]
 param(
     [int]$TimeoutSeconds = 25,
-    [int]$MonitorPort = 4444
+    [int]$MonitorPort = 4444,
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,10 +27,14 @@ $logFile  = Join-Path $repoRoot "build\serial.log"
 Write-Host ""
 Write-Host "=== JavaOS Phase 9 Interactive Boot Smoke Test ===" -ForegroundColor Magenta
 
-& (Join-Path $PSScriptRoot "build-kernel.ps1")
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "SMOKE TEST FAILED: kernel image build failed." -ForegroundColor Red
-    exit 1
+if (-not $SkipBuild) {
+    & (Join-Path $PSScriptRoot "build-kernel.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "SMOKE TEST FAILED: kernel image build failed." -ForegroundColor Red
+        exit 1
+    }
+} elseif (-not (Test-Path -LiteralPath $espDir)) {
+    throw "Staged ESP not found at $espDir. Build the kernel before using -SkipBuild."
 }
 
 $qemuCmd = Get-Command "qemu-system-x86_64" -ErrorAction SilentlyContinue
@@ -163,6 +168,7 @@ $expectedMarkers = @(
     "[IOAPIC] init=0",
     "routeIrq1=0 routeIrq4=0",
     "[KBD]  init=0 vec=33 com1Vec=36",
+    "[GFX] desktop rendered 1280x800 RGB32",
     "[TASK] prod=1 cons=2 shell=3 guard1=0",
     "[TIMR] init=0 vec=32",
     "JavaOS J-Shell ready. Type 'help' for commands.",

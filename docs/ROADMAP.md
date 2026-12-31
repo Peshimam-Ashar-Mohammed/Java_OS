@@ -9,10 +9,11 @@ Statuses below distinguish implemented code from runtime verification. The curre
 | Area | State | Evidence and limits |
 | --- | --- | --- |
 | J-ELF and J-AOT | Implemented; host tested | Constrained class-file/bytecode and ELF pipeline. Not a general Java compiler. |
-| UEFI/Limine and J-Core | Implemented; image build verified | Kernel ELF and ESP staging succeed. Fresh QEMU boot was unavailable in the audited host. |
+| UEFI/Limine and J-Core | Implemented; fresh QEMU verified | Kernel ELF/ESP staging and UEFI boot succeed. |
 | Memory and JVM-X | Foundations implemented; partly host tested | Allocator/paging models and metadata; no complete JVM, GC, or process isolation. |
-| Interrupts, tasks, IPC, serial shell | Implemented in kernel source; runtime unverified in this audit | Existing tests cover models/parsers. Need fresh QEMU hardware-path regression. |
-| Storage, filesystem, user apps, network, GUI | Not implemented | Documentation-only directories are not working subsystems. |
+| Interrupts, tasks, IPC, serial shell | Implemented; QEMU smoke tested | Serial/PS2 shell, scheduler, and IPC startup checks pass. |
+| Framebuffer | Static RGB32 scene implemented; QEMU verified | Limine mode discovery, pitch-aware pixel stores, palette, and captured scene. No interactive UI. |
+| Storage, filesystem, user apps, networking, graphical input | Not implemented | No persistent user data, app loader, network stack, or mouse/UI input. |
 
 ## Milestones
 
@@ -44,12 +45,14 @@ Statuses below distinguish implemented code from runtime verification. The curre
 - Treat Wi-Fi as a separate hardware/firmware compatibility effort; do not imply support from generic networking code.
 - Acceptance: verified network configuration and data transfer in QEMU, with clear connection state and errors.
 
-### 5. Minimal graphical desktop
+### 5. Interactive graphical desktop (foundation started)
 
-- Add framebuffer output and graphical input paths with bounded memory use.
-- Build a minimal launcher, window/display management, settings, and file access around the application/runtime interfaces.
+- Keep the verified framebuffer scene and add a bitmap font plus reusable clipped drawing operations.
+- Route keyboard events to a real graphical terminal that executes the existing shell commands. Preserve serial shell access.
+- Add actual mouse discovery and event input before exposing a pointer or clickable launcher. Then add focus, window movement/close, and real terminal/settings actions.
+- Keep app launching and file management behind storage and application-lifecycle foundations; do not show fake actions.
 - Keep defaults quiet: no advertising, forced AI, telemetry, recommendations, or unnecessary resident services.
-- Acceptance: keyboard-driven desktop launch, application lifecycle, file management, clear settings, and responsive interaction under measured QEMU conditions.
+- Acceptance: QEMU boots to the scene, keyboard operates the graphical terminal and existing commands, mouse/window interactions work where exposed, and serial shell regression stays green.
 
 ### 6. Application distribution and browser path
 

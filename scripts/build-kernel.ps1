@@ -55,6 +55,8 @@ try {
     $conClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\console\Console.class"
     $shellClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\console\Shell.class"
     $shTaskClass = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\console\ShellTask.class"
+    $gfxClass    = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\gui\DesktopGraphics.class"
+    $themeClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\gui\ZenTheme.class"
     $bodyClass   = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\KernelTaskBody.class"
     $taskMgrCls  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\TaskManager.class"
     $schedClass  = Join-Path $repoRoot "kernel\j-core\target\classes\org\javaos\kernel\task\Scheduler.class"
@@ -68,7 +70,7 @@ try {
         $irqClass, $apicClass, $timerClass, $acpiClass, $ioapicClass,
         $kbdClass, $srxClass,
         $wqClass, $mtxClass, $semClass, $chanClass, $hubClass, $prodClass, $consClass,
-        $conClass, $shellClass, $shTaskClass,
+        $conClass, $shellClass, $shTaskClass, $gfxClass, $themeClass,
         $bodyClass, $taskMgrCls, $schedClass
     )
     foreach ($required in @($elfClasses, $jvmxClasses, $aotClasses, $imgClasses) + $kernelClasses) {

@@ -5,6 +5,7 @@ import org.javaos.kernel.console.ShellTask;
 import org.javaos.kernel.cpu.Cpu;
 import org.javaos.kernel.driver.Keyboard;
 import org.javaos.kernel.driver.SerialRx;
+import org.javaos.kernel.gui.DesktopGraphics;
 import org.javaos.kernel.interrupt.AcpiMadt;
 import org.javaos.kernel.interrupt.ApicTimer;
 import org.javaos.kernel.interrupt.Interrupts;
@@ -126,6 +127,9 @@ public final class JCoreEntry {
         Serial.print(" com1Vec=");
         Serial.printInt(IoApic.SERIAL_COM1_VECTOR);
         Serial.println("");
+
+        // 5b. First real framebuffer output; text shell remains available on serial and PS/2.
+        DesktopGraphics.initAndRender();
 
         // 6. Real IPC hub + Preemptive Scheduler + 3 live tasks (Producer, Consumer, Shell)
         Scheduler.init(1);
